@@ -1,0 +1,28 @@
+{
+  "name": "tomato-live",
+  "version": "1.0.0",
+  "description": "",
+  "main": "server.js",
+  "scripts": {
+    "test": "node --test",
+    "start": "node server.js",
+    "simulate": "node simulator.js"
+  },
+  "keywords": [],
+  "type": "module",
+  "dependencies": {
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/swagger": "^9.10.0",
+    "@fastify/swagger-ui": "^6.1.5",
+    "fastify": "^5.12.10",
+    "jsonwebtoken": "^9.0.3",
+    "ws": "^8.23.4"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3"
+  }
+}

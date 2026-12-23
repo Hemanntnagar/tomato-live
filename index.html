@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Tomato Live · Track delivery</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f7f7f3;
+        color: #202923;
+        font:
+          15px system-ui,
+          sans-serif;
+      }
+      header,
+      main {
+        width: min(1170px, 92vw);
+        margin: auto;
+      }
+      header,
+      nav,
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      header {
+        height: 86px;
+        border-bottom: 1px solid #dddeda;
+      }
+      strong {
+        font-size: 27px;
+        letter-spacing: -1.5px;
+        font-weight: 900;
+        color: #e63f26;
+      }
+      strong i {
+        font-weight: 500;
+        color: #26332b;
+        font-size: 21px;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+        font-weight: 600;
+      }
+      button,
+      input {
+        font: inherit;
+        border: 1px solid #dce0da;
+        border-radius: 12px;
+        padding: 12px 16px;
+        background: white;
+        color: inherit;
+      }
+      button {
+        font-weight: 650;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #f3f5f0;
+      }
+      main {
+        padding: 42px 0;
+      }
+      h1 {
+        font-size: clamp(32px, 4vw, 46px);
+        letter-spacing: -2px;
+        margin: 0 0 8px;
+      }
+      p {
+        color: #69756d;
+        line-height: 1.55;
+        margin: 6px 0;
+      }
+      small {
+        font-size: 12px;
+        letter-spacing: 1.3px;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: #627068;
+      }
+      .pill {
+        background: #dcf4e7;
+        color: #136f4d;
+        border-radius: 30px;
+        font-size: 13px;
+        padding: 8px 14px;
+        font-weight: 650;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 350px 1fr;
+        gap: 20px;
+        margin: 28px 0 20px;
+      }
+      section,
+      article,
+      dialog {
+        border-radius: 24px;
+        background: white;
+        border: 1px solid #e2e5df;
+        padding: 26px;
+      }
+      h2 {
+        font-size: 42px;
+        letter-spacing: -2px;
+        margin: 4px 0;
+      }
+      .steps {
+        margin: 26px 0;
+        display: grid;
+        gap: 21px;
+        position: relative;
+      }
+      .steps:before {
+        content: "";
+        width: 2px;
+        background: #e5e9e4;
+        position: absolute;
+        left: 11px;
+        top: 10px;
+        bottom: 10px;
+      }
+      .step {
+        position: relative;
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        font-weight: 600;
+        color: #929993;
+      }
+      .step b {
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        width: 24px;
+        height: 24px;
+        background: #e8ece7;
+        color: white;
+      }
+      .past,
+      .current {
+        color: #202923;
+      }
+      .past b {
+        background: #20865a;
+      }
+      .current b,
+      .primary {
+        background: #e6442e;
+        color: white;
+        border: 0;
+      }
+      .primary:hover {
+        background: #cf321d;
+      }
+      .wide {
+        width: 100%;
+      }
+      article {
+        position: relative;
+        overflow: hidden;
+        padding: 0;
+        background: #eeeae1;
+        min-height: 390px;
+      }
+      svg.map {
+        display: block;
+        width: 100%;
+        height: 100%;
+        position: absolute;
+      }
+      .map text {
+        font: 600 12px system-ui;
+        fill: #76796e;
+        letter-spacing: 1px;
+      }
+      .map .label {
+        fill: #fff;
+        letter-spacing: 0;
+        font-size: 14px;
+      }
+      .legend {
+        position: absolute;
+        bottom: 18px;
+        left: 18px;
+        background: white;
+        padding: 11px 16px;
+        border-radius: 12px;
+        font-size: 13px;
+        box-shadow: 0 3px 14px #25362915;
+      }
+      .support {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .support div {
+        flex: 1;
+        min-width: 220px;
+      }
+      h3 {
+        margin: 0;
+        font-size: 20px;
+        letter-spacing: -0.5px;
+      }
+      dialog {
+        width: min(440px, 95vw);
+      }
+      dialog::backdrop {
+        background: #172e2866;
+      }
+      input {
+        display: block;
+        margin: 16px 0;
+        width: 100%;
+      }
+      #bike {
+        transition: transform 2s linear;
+      }
+      footer {
+        margin: 18px 4px;
+        color: #707b72;
+        font-size: 13px;
+      }
+      @media (max-width: 780px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        article {
+          grid-row: 1;
+          min-height: 290px;
+        }
+        nav {
+          gap: 8px;
+          font-size: 13px;
+        }
+        nav button {
+          padding: 9px;
+        }
+        strong {
+          font-size: 23px;
+        }
+        main {
+          padding: 22px 0;
+        }
+        .row {
+          flex-wrap: wrap;
+        }
+        .support button {
+          font-size: 13px;
+        }
+        header {
+          height: 70px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>tomato <i>live</i></strong>
+      <nav>
+        <a href="/docs">API docs ↗</a
+        ><button onclick="modal.showModal()">Track an order</button>
+      </nav>
+    </header>
+    <main>
+      <div class="row">
+        <div>
+          <h1>Delivery tracker</h1>
+          <p id="ref">Connecting to Tomato Live…</p>
+        </div>
+        <span class="pill" id="connection">Connecting</span>
+      </div>
+      <div class="grid">
+        <section>
+          <small>Estimated arrival</small>
+          <h2 id="eta">—</h2>
+          <p id="detail">Waiting for an update</p>
+          <div class="steps" id="steps"></div>
+          <button class="primary wide" id="play">Start demo trip →</button>
+        </section>
+        <article>
+          <svg
+            class="map"
+            viewBox="0 0 760 470"
+            preserveAspectRatio="xMidYMid meet"
+          >
+            <defs>
+              <pattern
+                id="blocks"
+                width="116"
+                height="82"
+                patternTransform="rotate(-18)"
+                patternUnits="userSpaceOnUse"
+              >
+                <rect width="116" height="82" fill="#fffdf7" />
+                <rect width="108" height="74" rx="9" fill="#eae7de" />
+                <path
+                  d="M45 0V74 M45 32H110"
+                  stroke="#fffdf7"
+                  stroke-width="4"
+                />
+              </pattern>
+              <filter id="shadow" x="-50%" y="-50%" width="200%" height="200%">
+                <feDropShadow
+                  dx="0"
+                  dy="4"
+                  stdDeviation="4"
+                  flood-opacity=".18"
+                />
+              </filter>
+            </defs>
+            <rect
+              x="-400"
+              y="-300"
+              width="1560"
+              height="1200"
+              fill="url(#blocks)"
+            />
+            <g fill="#c6dfbc">
+              <path d="M-20 89L157 32L195 142L22 198Z" />
+              <path d="M522 393L692 338L752 516H557Z" />
+              <rect
+                transform="rotate(-18 310 70)"
+                x="310"
+                y="70"
+                width="98"
+                height="52"
+                rx="12"
+              />
+            </g>
+            <path
+              d="M239 -150Q129 80 302 136T441 355T385 700"
+              stroke="#abd7ec"
+              stroke-width="54"
+              fill="none"
+            />
+            <g stroke="white" stroke-width="17" fill="none">
+              <path
+                d="M-120 380L860 63M30 -120L317 650M416 -100L700 660M-80 465L850 163"
+              />
+            </g>
+            <g id="districts">
+              <text x="48" y="125">PARK</text>
+              <text x="312" y="183">RICHMOND</text>
+              <text x="501" y="321">ASHOK NAGAR</text>
+            </g>
+            <path
+              id="route"
+              fill="none"
+              stroke="#fff"
+              stroke-width="13"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              id="line"
+              fill="none"
+              stroke="#ef4a32"
+              stroke-width="7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <g id="pins"></g>
+            <g id="bike" filter="url(#shadow)">
+              <circle r="29" fill="#ec432c" stroke="white" stroke-width="4" />
+              <g
+                stroke="white"
+                fill="none"
+                stroke-width="2.6"
+                stroke-linejoin="round"
+              >
+                <circle cx="-11" cy="7" r="5" />
+                <circle cx="11" cy="7" r="5" />
+                <path
+                  d="M-11 7L-5 -4L2 7H-11M2 7L8 -5M11 7L7 -10H2M-10 -5H-2"
+                />
+              </g>
+            </g>
+          </svg>
+          <div class="legend" id="legend">Illustrative route · Demo</div>
+        </article>
+      </div>
+      <section class="support">
+        <div>
+          <h3>Order support</h3>
+          <p id="response">Ask about this delivery.</p>
+        </div>
+        <button onclick="ask(this)">Where is my order?</button
+        ><button onclick="ask(this)">Why is it late?</button>
+      </section>
+      <footer>Tomato Live · Locations shown on a schematic map</footer>
+    </main>
+    <dialog id="modal">
+      <form id="form">
+        <h3>Track your delivery</h3>
+        <input placeholder="Order ID" required name="order" /><input
+          type="password"
+          required
+          placeholder="Customer JWT"
+          name="token"
+        />
+        <div class="row">
+          <button type="button" onclick="modal.close()">Cancel</button
+          ><button class="primary">Connect</button>
+        </div>
+      </form>
+    </dialog>
+    <script>
+      const el = (id) => document.getElementById(id);
+      let session,
+        controller,
+        timer,
+        progress = 0;
+      const labels = [
+        "Order placed",
+        "Restaurant accepted",
+        "Ready for pickup",
+        "On the way",
+        "Delivered",
+      ];
+      const states = ["PLACED", "ACCEPTED", "READY", "PICKED_UP", "DELIVERED"];
+      async function request(path, token, body, signal) {
+        const res = await fetch("/api/" + path, {
+          method: body ? "POST" : "GET",
+          headers: {
+            Authorization: "Bearer " + token,
+            ...(body && { "Content-Type": "application/json" }),
+          },
+          body: body ? JSON.stringify(body) : undefined,
+          signal,
+        });
+        if (!res.ok) throw Error((await res.json()).error.message);
+        return body ? res.json() : res;
+      }
+      function render(o) {
+        const index = states.indexOf(o.status),
+          demo = !!session.rider;
+        el("ref").textContent =
+          (demo ? "Demo order" : "Order") +
+          " #" +
+          o.id.slice(0, 8).toUpperCase();
+        el("connection").textContent = "●  Live updates";
+        el("eta").textContent =
+          index === 4
+            ? "Delivered"
+            : index < 0
+              ? "Cancelled"
+              : o.eta_minutes == null
+                ? "Pending"
+                : o.eta_minutes + " min";
+        el("detail").textContent =
+          o.location?.online === false
+            ? "Rider signal lost"
+            : labels[index] || "Trip ended";
+        el("steps").innerHTML = labels
+          .map(
+            (l, i) =>
+              '<div class="step ' +
+              (i < index || index === 4
+                ? "past"
+                : i === index
+                  ? "current"
+                  : "") +
+              '"><b>' +
+              (i < index || index === 4 ? "✓" : i === index ? "•" : "") +
+              "</b>" +
+              l +
+              "</div>",
+          )
+          .join("");
+        const a = o.pickup,
+          b = o.delivery_location,
+          r = o.location;
+        const x = (p) =>
+            100 + (560 * (p.lng - a.lng)) / (b.lng - a.lng || 0.02),
+          y = (p) => 357 - (242 * (p.lat - a.lat)) / (b.lat - a.lat || 0.02);
+        const pos = (p) => [
+          Math.max(38, Math.min(718, x(p))),
+          Math.max(65, Math.min(410, y(p))),
+        ];
+        let end = pos(b),
+          start = pos(a),
+          here = r ? pos(r) : start;
+        const d = "M" + start + " L" + end;
+        for (let id of ["line", "route"]) el(id).setAttribute("d", d);
+        el("pins").innerHTML = [start, end]
+          .map(
+            ([x, y], i) =>
+              '<g transform="translate(' +
+              x +
+              " " +
+              y +
+              ')"><circle r="10" stroke="white" stroke-width="4" fill="#23362c"/><rect x="-43" y="-54" width="86" height="32" rx="10" fill="#23362c"/><text class="label" y="-33" text-anchor="middle">' +
+              (i ? "Drop-off" : "Pickup") +
+              "</text></g>",
+          )
+          .join("");
+        el("bike").style.transform =
+          "translate(" + here[0] + "px," + here[1] + "px)";
+        el("bike").style.display = r ? "" : "none";
+        el("legend").textContent = demo
+          ? "Simulated trip · Live API"
+          : r
+            ? r.lat.toFixed(5) + ", " + r.lng.toFixed(5)
+            : "Schematic route";
+        el("districts").style.display = demo ? "" : "none";
+      }
+      async function connect(s) {
+        controller?.abort();
+        clearInterval(timer);
+        session = s;
+        controller = new AbortController();
+        el("play").hidden = !s.rider;
+        el("response").textContent = "Ask about this delivery.";
+        const socket = new WebSocket(
+          (location.protocol === "https:" ? "wss://" : "ws://") +
+            location.host +
+            "/api/track",
+        );
+        const signal = controller.signal;
+        signal.addEventListener("abort", () => socket.close());
+        socket.onopen = () =>
+          socket.send(JSON.stringify({ token: s.token, order_id: s.id }));
+        socket.onmessage = (e) => {
+          if (!signal.aborted) render(JSON.parse(e.data));
+        };
+        socket.onclose = async () => {
+          if (signal.aborted) return;
+          try {
+            const res = await request(
+              "orders/" + encodeURIComponent(s.id) + "/track",
+              s.token,
+              null,
+              signal,
+            );
+            let buffer = "";
+            for await (const chunk of res.body.pipeThrough(
+              new TextDecoderStream(),
+            )) {
+              const parts = (buffer + chunk).split("\n\n");
+              buffer = parts.pop();
+              for (const msg of parts)
+                if (msg.startsWith("data: ")) render(JSON.parse(msg.slice(6)));
+            }
+            if (!signal.aborted) el("connection").textContent = "Disconnected";
+          } catch (e) {
+            if (!signal.aborted) el("connection").textContent = e.message;
+          }
+        };
+      }
+      async function ask(btn) {
+        try {
+          el("response").textContent = (
+            await request("support/ask", session.token, {
+              order_id: session.id,
+              question: btn.textContent,
+            })
+          ).answer;
+        } catch (e) {
+          el("response").textContent = e.message;
+        }
+      }
+      el("form").onsubmit = (e) => {
+        e.preventDefault();
+        let f = new FormData(e.target);
+        modal.close();
+        connect({ id: f.get("order"), token: f.get("token") });
+      };
+      async function demo() {
+        try {
+          const s = await request("eval/trip", "", {});
+          connect(s);
+          progress = 0.22;
+          async function step() {
+            if (session !== s) return;
+            try {
+              await request("riders/" + s.rider + "/location", s.riderToken, {
+                lat: 12.96 + 0.016 * progress,
+                lng: 77.58 + 0.023 * progress,
+              });
+              if (progress >= 1) {
+                clearInterval(timer);
+                await request("orders/" + s.id + "/status", s.riderToken, {
+                  status: "DELIVERED",
+                });
+                el("play").textContent = "Replay demo →";
+                el("play").onclick = demo;
+              }
+            } catch (e) {
+              clearInterval(timer);
+              el("connection").textContent = e.message;
+            }
+          }
+          await step();
+          let moving = true;
+          const play = el("play");
+          play.textContent = "Pause demo";
+          play.onclick = () => {
+            moving = !moving;
+            play.textContent = moving ? "Pause demo" : "Resume demo →";
+          };
+          timer = setInterval(() => {
+            if (moving) progress = Math.min(1, progress + 0.04);
+            step();
+          }, 2500);
+        } catch {
+          el("connection").textContent = "Enter an order";
+          el("play").hidden = true;
+          el("ref").textContent = "Use your order ID and customer token.";
+        }
+      }
+      demo();
+    </script>
+  </body>
+</html>
