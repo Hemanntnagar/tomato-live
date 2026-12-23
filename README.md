@@ -1,6 +1,8 @@
 # Tomato Live
 
-One Node 24 service with a Fastify API, a separate dispatch worker thread, a SQLite WAL database, and a responsive browser tracker. Open [the evaluation demo](https://matthew-declared-ooo-planners.trycloudflare.com) or [Swagger UI](https://matthew-declared-ooo-planners.trycloudflare.com/docs). These temporary URLs require the originating Mac and Cloudflare tunnel to stay online. Use WebSocket for live updates through that proxy.
+[Live tracker](https://tomato-live-dispatch.vercel.app) · [API documentation](https://tomato-live-dispatch.vercel.app/docs) · [OpenAPI](https://tomato-live-dispatch.vercel.app/openapi.json)
+
+Vercel hosts the frontend and Fastify functions in iad1. Neon PostgreSQL stores actors, orders, locations, payment events, offers and jobs. Vercel Queues wakes the dispatch consumer immediately and schedules expiry checks. The deployment operates independently of the local development server.
 
 ## Run
 
@@ -14,7 +16,7 @@ npm start
 
 Visit http://127.0.0.1:3100/ or /docs. Machine-readable OpenAPI is at /openapi.json. The illustrated demo creates an isolated trip already picked up and sends accelerated location pings. Select **Track an order** with a customer token and ID to follow an actual order. Coordinates are plotted on a schematic route. ETA assumes 16 km/h straight-line travel and two minutes for pickup before departure.
 
-For a persistent deployment run one container with a writable local volume behind HTTPS and enable WebSocket upgrades. Keep the same JWT secret on restart.
+For a standalone deployment run one container with a writable local volume behind HTTPS. Keep the same JWT secret on restart.
 
 ```sh
 docker build -t tomato-live .
@@ -40,17 +42,28 @@ node -e 'console.log(require("jsonwebtoken").sign({role:"admin",sub:crypto.rando
 
 ## Tracking
 
-Connect to **wss://matthew-declared-ooo-planners.trycloudflare.com/api/track** (locally ws://127.0.0.1:3100/api/track). Send the following as the first text frame within five seconds.
+Use a streaming HTTP client with the customer or admin bearer token.
 
-```json
-{"order_id":"ORDER_UUID","token":"CUSTOMER_OR_ADMIN_JWT"}
+```sh
+curl -N -H "Authorization: Bearer $TOKEN" "https://tomato-live-dispatch.vercel.app/api/orders/$ORDER_ID/track"
 ```
 
-The server sends an initial JSON order snapshot and changes sampled every 500 ms, with a 15-second heartbeat. Invalid subscriptions close with 1008. Each snapshot includes status, location (lat, lng, seen in Unix ms, online), eta_seconds and eta_minutes. Missing rider data or stale signals give a null ETA. Reconnect to retrieve current state. GET /api/orders/:id/track with bearer auth provides the same snapshots as SSE data frames on direct connections. The temporary tunnel can buffer SSE.
+The SSE endpoint returns a snapshot immediately, checks for changes every 650 ms, and sends a heartbeat snapshot every 15 seconds. Each frame contains status, location (lat, lng, seen in Unix ms, online), eta_seconds and eta_minutes. Stale signals give a null ETA. Streams close after four minutes or on token expiry. The dashboard reconnects automatically and reads the latest state. No historical playback is required.
+
+## Vercel deployment
+
+Use Node 24, connect a dedicated Neon integration (DATABASE_URL), and set JWT_SECRET, WEBHOOK_SECRET and EVAL_ENABLED in production. Deploy with the root vercel.json. The build applies schema.sql idempotently through migrate.js. The Vercel queue topic tomato-dispatch triggers api/worker.js. The app uses the deployment's queue identity. Do not commit environment files. For production verification run:
+
+```sh
+BASE_URL=https://tomato-live-dispatch.vercel.app node verify-cloud.js --expiry
+BASE_URL=https://tomato-live-dispatch.vercel.app node smoke.js
+```
+
+The first test creates evaluation data, waits for actual offer expiry, races eight accepts and checks movement, support, cancellation and delivery. The browser check requires Chrome.
 
 ## Dispatch and tests
 
-READY enqueues a durable job in the same transaction. Every 80 ms the worker claims up to 20 due jobs under BEGIN IMMEDIATE. An R-tree bounds the search, then Haversine distance ranks fresh riders within 5 km. Open offers reserve capacity. After 30 seconds untried riders take priority, then least recently tried riders. No match retries after one second. Silence for 60 seconds removes eligibility. A partial unique index allows one open or accepted offer per order. Acceptance rechecks expiry, freshness, capacity and unassigned READY state under the write lock. Completion and cancellation release capacity. Existing assignments require operator intervention if a rider disappears. This design targets a single host.
+READY enqueues a durable job in the same transaction. In production the order lock is held through queue publication. Publish failure rolls back READY. The worker locks the same order, checks its durable due time, and serializes reservations with a PostgreSQL advisory lock. A GiST point index bounds the Haversine search to 5 km. Consumers reschedule pending jobs and ignore completed ones. Rider row locks protect capacity during concurrent accepts. Without DATABASE_URL, local development uses a SQLite WAL database, an R-tree and a worker thread polling every 80 ms. Open offers reserve capacity. After 30 seconds untried riders take priority, then least recently tried riders. No match retries after two seconds in production or one second locally. Silence for 60 seconds removes eligibility. A partial unique index allows one open or accepted offer per order. Acceptance rechecks expiry, freshness, capacity and unassigned READY state under the write lock. Completion and cancellation release capacity. Existing assignments require operator intervention if a rider disappears. Rate limiting is per function instance on Vercel.
 
 ```sh
 npm test                 # isolated database, port 3198

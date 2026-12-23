@@ -1,0 +1,22 @@
+{
+  "framework": null,
+  "buildCommand": "node migrate.js",
+  "outputDirectory": "public",
+  "regions": ["iad1"],
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 300,
+      "includeFiles": "node_modules/@fastify/swagger-ui/static/**"
+    },
+    "api/worker.js": {
+      "experimentalTriggers": [
+        { "type": "queue/v2beta", "topic": "tomato-dispatch" }
+      ]
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index" },
+    { "source": "/docs(.*)", "destination": "/api/index" },
+    { "source": "/openapi.json", "destination": "/api/index" }
+  ]
+}

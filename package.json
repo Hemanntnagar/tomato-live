@@ -14,12 +14,15 @@
     "@fastify/rate-limit": "^11.3.1",
     "@fastify/swagger": "^9.10.0",
     "@fastify/swagger-ui": "^6.1.5",
+    "@vercel/functions": "^4.0.8",
+    "@vercel/queue": "^0.12.1",
     "fastify": "^5.12.10",
     "jsonwebtoken": "^9.0.3",
+    "pg": "^8.23.1",
     "ws": "^8.23.4"
   },
   "engines": {
-    "node": ">=24"
+    "node": "24.x"
   },
   "devDependencies": {
     "playwright-core": "^1.66.1",

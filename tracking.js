@@ -1,8 +1,8 @@
-import { actor, distance, order } from "./store.js";
-export function snapshot(o) {
+import { actor, order } from "./database.js";
+export async function snapshot(o) {
   const { ikey, fingerprint, lat, lng, ...data } = o;
-  const r = o.rider_id && actor(o.rider_id),
-    restaurant = actor(o.restaurant_id);
+  const r = o.rider_id && (await actor(o.rider_id)),
+    restaurant = await actor(o.restaurant_id);
   const active = ["READY", "PICKED_UP"].includes(o.status);
   const location =
     r && active
@@ -33,27 +33,51 @@ export function snapshot(o) {
     eta_minutes: eta_seconds === null ? null : Math.ceil(eta_seconds / 60),
   };
 }
+function distance(a, b) {
+  const rad = Math.PI / 180;
+  return (
+    12742 *
+    Math.asin(
+      Math.min(
+        1,
+        Math.sqrt(
+          Math.sin(((a.lat - b.lat) * rad) / 2) ** 2 +
+            Math.cos(a.lat * rad) *
+              Math.cos(b.lat * rad) *
+              Math.sin(((a.lng - b.lng) * rad) / 2) ** 2,
+        ),
+      ),
+    )
+  );
+}
+
 export function stream(reply, id, exp) {
   reply.hijack();
   const res = reply.raw;
   res.writeHead(200, {
-    "Content-Type": "text/event-stream",
-    "Cache-Control": "no-cache, no-transform",
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "private, no-cache, no-transform",
     "X-Accel-Buffering": "no",
   });
   let prev = "",
-    last = 0;
-  function update() {
-    if (Date.now() >= exp * 1000 || res.writableLength > 65536)
-      return res.end();
-    const data = JSON.stringify(snapshot(order(id)));
-    if (data !== prev || Date.now() - last > 15000) {
-      res.write("data: " + data + "\n\n");
-      prev = data;
-      last = Date.now();
+    last = 0,
+    timer;
+  const end = Math.min(exp * 1000, Date.now() + 240000);
+  async function update() {
+    if (res.destroyed || res.writableEnded) return;
+    if (Date.now() >= end || res.writableLength > 65536) return res.end();
+    try {
+      const data = JSON.stringify(await snapshot(await order(id)));
+      if (data !== prev || Date.now() - last > 15000) {
+        res.write("data: " + data + "\n\n");
+        prev = data;
+        last = Date.now();
+      }
+      timer = setTimeout(update, 650);
+    } catch {
+      res.end();
     }
   }
-  const timer = setInterval(update, 500);
-  res.on("close", () => clearInterval(timer));
+  res.on("close", () => clearTimeout(timer));
   update();
 }
