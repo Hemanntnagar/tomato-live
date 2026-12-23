@@ -1,8 +1,14 @@
-import { actor, order } from "./database.js";
+import { actor, all } from "./database.js";
 export async function snapshot(o) {
+  return formatSnapshot(
+    o,
+    o.rider_id && (await actor(o.rider_id)),
+    await actor(o.restaurant_id),
+  );
+}
+
+function formatSnapshot(o, r, restaurant) {
   const { ikey, fingerprint, lat, lng, ...data } = o;
-  const r = o.rider_id && (await actor(o.rider_id)),
-    restaurant = await actor(o.restaurant_id);
   const active = ["READY", "PICKED_UP"].includes(o.status);
   const location =
     r && active
@@ -51,6 +57,51 @@ function distance(a, b) {
   );
 }
 
+// Collect polls that fall in the same short window on this instance. A
+// single statement reads consistent order, restaurant and rider positions.
+// Authorization happens before subscription. Resolve only by exact order ID.
+let pending = new Map();
+function readForStream(id) {
+  if (!pending.size) setTimeout(flush, 25);
+  return new Promise((resolve, reject) => {
+    if (!pending.has(id)) pending.set(id, []);
+    pending.get(id).push({ resolve, reject });
+  });
+}
+async function flush() {
+  const batch = pending;
+  pending = new Map();
+  const ids = [...batch.keys()];
+  try {
+    const rows = await all(
+      `SELECT o.*, k.lat AS klat,k.lng AS klng,
+ r.lat AS rlat,r.lng AS rlng,r.seen AS rseen
+ FROM orders o JOIN actors k ON k.id=o.restaurant_id
+ LEFT JOIN actors r ON r.id=o.rider_id
+ WHERE o.id IN (${ids.map(() => "?").join(",")})`,
+      ...ids,
+    );
+    const frames = new Map();
+    for (const { klat, klng, rlat, rlng, rseen, ...o } of rows) {
+      const rider = o.rider_id ? { lat: rlat, lng: rlng, seen: rseen } : null;
+      frames.set(
+        o.id,
+        JSON.stringify(formatSnapshot(o, rider, { lat: klat, lng: klng })),
+      );
+    }
+    for (const [id, listeners] of batch) {
+      const frame = frames.get(id);
+      for (const listener of listeners) {
+        if (frame) listener.resolve(frame);
+        else listener.reject(Error("Order missing"));
+      }
+    }
+  } catch (error) {
+    for (const listeners of batch.values())
+      for (const listener of listeners) listener.reject(error);
+  }
+}
+
 export function stream(reply, id, exp) {
   reply.hijack();
   const res = reply.raw;
@@ -67,13 +118,14 @@ export function stream(reply, id, exp) {
     if (res.destroyed || res.writableEnded) return;
     if (Date.now() >= end || res.writableLength > 65536) return res.end();
     try {
-      const data = JSON.stringify(await snapshot(await order(id)));
+      const data = await readForStream(id);
+      if (res.destroyed || res.writableEnded) return;
       if (data !== prev || Date.now() - last > 15000) {
         res.write("data: " + data + "\n\n");
         prev = data;
         last = Date.now();
       }
-      timer = setTimeout(update, 650);
+      timer = setTimeout(update, 450);
     } catch {
       res.end();
     }

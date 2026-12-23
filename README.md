@@ -48,7 +48,7 @@ Use a streaming HTTP client with the customer or admin bearer token.
 curl -N -H "Authorization: Bearer $TOKEN" "https://tomato-live-dispatch.vercel.app/api/orders/$ORDER_ID/track"
 ```
 
-The SSE endpoint returns a snapshot immediately, checks for changes every 650 ms, and sends a heartbeat snapshot every 15 seconds. Each frame contains status, location (lat, lng, seen in Unix ms, online), eta_seconds and eta_minutes. Stale signals give a null ETA. Streams close after four minutes or on token expiry. The dashboard reconnects automatically and reads the latest state. No historical playback is required.
+The SSE endpoint returns a snapshot immediately, starts a new poll 450 ms after each read, groups polls arriving within 25 ms on the same instance into one database query, and sends a heartbeat snapshot every 15 seconds. Each frame contains status, location (lat, lng, seen in Unix ms, online), eta_seconds and eta_minutes. Stale signals give a null ETA. Streams close after four minutes or on token expiry. The dashboard reconnects automatically and reads the latest state. No historical playback is required.
 
 ## Vercel deployment
 
@@ -87,3 +87,13 @@ The simulator uses a randomized service area, 100 riders with two slots each, fi
 The first production run encountered a transport timeout during acceptance. The simulator now bounds request time, reuses creation keys and checks saved state before retrying ambiguous writes. HTTP rejections still fail the run. On failure it attempts to close only its own unfinished orders.
 
 The successful rerun against production revision `0f8cb8a` recorded 300 unique deliveries in 21.723 seconds and finished all 300 readbacks at 23.792 seconds. All 100 riders participated, peak active load was two, and 500 pings succeeded. There were no duplicate assignments, capacity violations or retries. The sampled ETA changed from 481 to 477 seconds before reaching zero on delivery. This is a burst test with one tracking subscriber, not a sustained throughput benchmark.
+
+### Simultaneous customer tracking test
+
+Run only on an authorized evaluation deployment. This creates persistent mock orders and uses the real API, dispatch queue, database and SSE endpoints.
+
+```sh
+BASE_URL=https://tomato-live-dispatch.vercel.app node tracking-load.js
+```
+
+The test uses 300 distinct customer tokens and 100 riders with three slots each so all 300 deliveries can be active together. It verifies that another customer cannot open the same order, then waits for all 300 initial snapshots before starting 12 rounds of rider movement at five-second intervals. Each round sends 100 pings and expects all 300 streams to report the correct customer, rider, position, server ping timestamp and order-specific ETA. The simulated riders travel due north so the test can calculate distance independently from latitude. Latency runs from sending a ping to parsing the corresponding SSE frame on the test client. The test fails on missing or out-of-order movement, a latency of five seconds or more, a dropped connection or a missing delivery event. The default run covers a minute of movement and does not exercise the four-minute reconnect boundary.

@@ -64,6 +64,35 @@ test("parallel creation, payment gate, exclusive acceptance, SSE and capacity re
   );
   assert.equal(results.filter((a) => a.status === "fulfilled").length, 1);
   const id = fs[0].order_id;
+  // Interleave two subscribers on the same order with an unrelated customer.
+  const other = await place(x, k, { lat: 20.02, lng: 20 });
+  const open = (id, user) =>
+    fetch(base + "/api/orders/" + id + "/track", {
+      headers: { Authorization: "Bearer " + user.token },
+      signal: AbortSignal.timeout(5000),
+    });
+  const forbidden = await open(id, x);
+  assert.equal(forbidden.status, 403);
+  await forbidden.body.cancel();
+  await Promise.all(
+    [
+      [id, c],
+      [other.id, x],
+      [id, c],
+    ].map(async ([orderId, user]) => {
+      const res = await open(orderId, user);
+      assert.equal(res.status, 200);
+      const reader = res.body.getReader();
+      try {
+        const frame = JSON.parse(
+          new TextDecoder().decode((await reader.read()).value).slice(6),
+        );
+        assert.deepEqual(frame, await api("orders/" + orderId, user));
+      } finally {
+        await reader.cancel();
+      }
+    }),
+  );
   const stream = await fetch(base + "/api/orders/" + id + "/track", {
     headers: { Authorization: "Bearer " + c.token },
     signal: AbortSignal.timeout(4000),
