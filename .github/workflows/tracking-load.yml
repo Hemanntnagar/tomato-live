@@ -1,0 +1,27 @@
+name: Production tracking load test
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tomato-production-tracking
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check all 300 production streams
+        env:
+          BASE_URL: https://tomato-live-dispatch.vercel.app
+        run: node tracking-load.js
