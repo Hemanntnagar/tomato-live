@@ -73,3 +73,17 @@ node smoke.js            # desktop and mobile using installed Chrome
 ```
 
 Run simulations against an isolated evaluation database with no other active riders nearby. BASE_URL selects a different server for the simulator and browser checks. The simulator periodically moves riders and accelerates pickup and delivery. It checks unique assignments and capacity. The tests also exercise payment forgery, replay, access control, concurrent acceptance, location delivery, expiry, and offline filtering.
+
+### Production load check
+
+Run only against an authorized evaluation deployment. This creates persistent test actors and orders, signs mock payments and uses the live dispatch queue.
+
+```sh
+BASE_URL=https://tomato-live-dispatch.vercel.app npm run simulate -- 300
+```
+
+The simulator uses a randomized service area, 100 riders with two slots each, five-second position updates and up to 36 concurrent order requests. After all orders are READY, it accepts offers in waves, checks capacity before releasing slots, and samples one SSE subscription through movement and delivery. It reads every order back to confirm payment, final status and assigned rider. The two-minute deadline starts after initial rider setup and ends at the last delivery response. Pickup and delivery are accelerated.
+
+The first production run encountered a transport timeout during acceptance. The simulator now bounds request time, reuses creation keys and checks saved state before retrying ambiguous writes. HTTP rejections still fail the run. On failure it attempts to close only its own unfinished orders.
+
+The successful rerun against production revision `0f8cb8a` recorded 300 unique deliveries in 21.723 seconds and finished all 300 readbacks at 23.792 seconds. All 100 riders participated, peak active load was two, and 500 pings succeeded. There were no duplicate assignments, capacity violations or retries. The sampled ETA changed from 481 to 477 seconds before reaching zero on delivery. This is a burst test with one tracking subscriber, not a sustained throughput benchmark.

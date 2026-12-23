@@ -2,6 +2,7 @@ import { createHmac, randomUUID } from "node:crypto";
 export const base = process.env.BASE_URL || "http://127.0.0.1:3100";
 export async function api(path, user, body, extra = {}) {
   const r = await fetch(base + "/api/" + path, {
+    signal: AbortSignal.timeout(8000),
     method: body ? "POST" : "GET",
     headers: {
       ...(body ? { "content-type": "application/json" } : {}),
