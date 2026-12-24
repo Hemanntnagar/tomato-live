@@ -3,10 +3,10 @@ on:
   workflow_dispatch:
     inputs:
       rounds:
-        description: Five-second movement rounds (120 for ten minutes)
+        description: Five-second movement rounds (120 for ten minutes, 360 for thirty)
         type: choice
         default: '12'
-        options: ['12', '120']
+        options: ['12', '120', '360']
 
 permissions:
   contents: read
@@ -19,7 +19,7 @@ jobs:
   verify:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 42
     steps:
       - uses: actions/checkout@v6
         with:

@@ -14,8 +14,12 @@ import {
 
 const rounds = Number(process.argv[2] ?? 12);
 assert(
-  Number.isInteger(rounds) && rounds >= 2 && (rounds <= 30 || rounds === 120),
+  Number.isInteger(rounds) &&
+    rounds >= 2 &&
+    (rounds <= 30 || [120, 360].includes(rounds)),
 );
+const cycles = Math.floor(rounds / 48);
+const renewalGaps = Array.from({ length: cycles }, () => []);
 const started = performance.now();
 const log = (...args) =>
   console.log(((performance.now() - started) / 1000).toFixed(2) + "s", ...args);
@@ -114,7 +118,14 @@ function frame(job, d) {
   assert.equal(d.eta_seconds, expected);
   assert.equal(d.eta_minutes, Math.ceil(expected / 60));
   const prev = job.updates.at(-1);
-  if (prev?.n === sample.n) return; // SSE heartbeat
+  if (prev?.n === sample.n) {
+    assert.equal(
+      d.location.seen,
+      prev.seen,
+      "Changed timestamp for repeated snapshot",
+    );
+    return; // heartbeat or initial snapshot after renewal
+  }
   assert.equal(sample.n, job.updates.length, "Out-of-order or missed movement");
   if (prev) assert(d.eta_seconds < prev.eta);
   job.updates.push({
@@ -151,6 +162,17 @@ async function subscribe(job) {
       if (endedAt !== undefined) {
         const gap = performance.now() - endedAt;
         gaps.push(gap);
+        const renewal = job.sessions.length;
+        assert(renewal <= cycles, "Extra reconnect");
+        const group = renewalGaps[renewal - 1];
+        group.push(gap);
+        if (group.length === 300)
+          log(
+            "Renewal",
+            renewal,
+            "complete for all 300 customers; gap ms",
+            stats(group),
+          );
         assert(gap < 5000, "Slow reconnect: " + gap);
         endedAt = undefined;
       }
@@ -172,7 +194,11 @@ let passed = false;
 try {
   log("Starting", base, "300 customers, 100 riders, 3 slots per rider");
   await pool(customers, async (customer, i) => {
-    const drop = { lat: near.lat + 0.035 + i * 0.00002, lng: near.lng };
+    // Stay north of even the furthest rider for the entire route.
+    const drop = {
+      lat: near.lat + Math.max(0.035, rounds * 0.00025 + 0.005) + i * 0.00002,
+      lng: near.lng,
+    };
     const o = await place(customer, k, drop);
     jobs.set(o.id, { ...o, customer, drop, updates: [] });
     await api(...payment(o));
@@ -245,17 +271,14 @@ try {
       return u.ms;
     });
     latencies.push(...times);
-    if ([49, 97].includes(n)) {
-      const expected = n === 49 ? 2 : 3;
-      assert(
-        list.every((j) => j.sessions.length === expected),
-        "Incomplete renewal",
-      );
-      log(
-        "Renewal",
-        expected - 1,
-        "complete for all 300 customers; gaps ms",
-        stats(gaps),
+    // Check per-session duration at EOF. Renewal gaps accumulate over
+    // seven cycles, so measure each individually instead of assuming aligned clocks.
+    if (n % 48 === 3 && n > 48) {
+      const cycle = Math.floor(n / 48);
+      assert.equal(
+        renewalGaps[cycle - 1].length,
+        300,
+        "Incomplete renewal " + cycle,
       );
     }
     log("Round", n, "received", times.length, "ping-to-frame ms", stats(times));
@@ -267,7 +290,9 @@ try {
   const concurrentSeconds = (performance.now() - connected) / 1000;
   await pool(list, (j) => status(j, j.rider, "DELIVERED"));
   await until(() => list.every((j) => j.finished), 8000, "delivery frames");
-  const cycles = rounds === 120 ? 2 : 0;
+  assert(concurrentSeconds >= rounds * 5, "Run ended early");
+  assert.equal(latencies.length, rounds * list.length);
+  assert.equal(gaps.length, cycles * list.length);
   assert.equal(opened, 300 * (cycles + 1));
   assert.equal(closed, 300 * cycles);
   for (const j of list) {
@@ -280,6 +305,9 @@ try {
   log(
     JSON.stringify({
       customers: list.length,
+      riders: riders.length,
+      rounds,
+      movementPings: riders.length * rounds,
       streams: opened,
       renewals: closed,
       reconnectMs: gaps.length ? stats(gaps) : undefined,

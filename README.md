@@ -109,3 +109,13 @@ BASE_URL=https://tomato-live-dispatch.vercel.app node tracking-load.js 120
 ```
 
 The test uses the same authenticated streaming client as the browser. The clock starts after 300 customers have initial snapshots. It checks 120 rounds of movement for 100 riders, allowing three active orders per rider. Each customer must receive correct coordinates, timestamp and ETA for each ping, including around both four-minute stream renewals. All 300 must have a second subscription by round 49 and a third by round 97. The test checks that every subscription receives movement, each ended request lasted 235–250 seconds, each reconnection gap from EOF to the next valid snapshot is below five seconds, and every final delivery arrives. Gaps and ping-to-frame times are measured on the client.
+
+### Thirty-minute tracking endurance
+
+Choose **360** rounds in the manual production tracking workflow or run:
+
+```sh
+BASE_URL=https://tomato-live-dispatch.vercel.app node tracking-load.js 360
+```
+
+The timer starts after all 300 customers have received their first snapshot. Each of 100 riders sends a new position every five seconds for 30 minutes. The route length scales with the duration to keep destinations ahead of the riders. The runner checks all 108,000 customer movements, including timestamps and independent ETA calculations, and all 300 delivery events. It requires seven four-minute renewals per customer, records each renewal gap from EOF to the first snapshot, and checks that every subscription receives movement. The test uses three rider slots and the same streaming client as the dashboard. It creates persistent test records and consumes production resources.
