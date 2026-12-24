@@ -1,15 +1,23 @@
 import { acquire } from "./reconnect.js";
 import pg from "pg";
+import { neon, types } from "@neondatabase/serverless";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { attachDatabasePool } from "@vercel/functions";
 export const hosted = !!process.env.DATABASE_URL;
 if (process.env.VERCEL && !hosted) throw Error("Missing Neon configuration");
 const local = hosted ? null : await import("./store.js");
 pg.types.setTypeParser(20, Number);
+types.setTypeParser(20, Number);
+// Short, independent queries (including all dispatch callbacks and tracking
+// polls) use Neon's HTTP gateway. Reserve sockets for interactive transactions.
+const http =
+  hosted && process.env.VERCEL
+    ? neon(process.env.DATABASE_URL, { fullResults: true })
+    : null;
 const pool = hosted
   ? new pg.Pool({
       connectionString: process.env.DATABASE_URL,
-      max: 5,
+      max: 4,
       connectionTimeoutMillis: 3000,
       idleTimeoutMillis: 5000,
     })
@@ -24,6 +32,7 @@ async function query(sql, params) {
   const statement = sql.replaceAll("?", () => "$" + ++i);
   const current = context.getStore();
   if (current) return current.query(statement, params);
+  if (http) return http.query(statement, params);
   const client = await acquire(pool);
   try {
     const result = await client.query(statement, params);

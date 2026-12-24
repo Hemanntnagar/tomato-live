@@ -14,7 +14,7 @@ export function transient(e) {
       "ETIMEDOUT",
       "EAI_AGAIN",
     ].includes(e.code) ||
-    /server_login_retry|connection terminated unexpectedly|timeout exceeded when trying to connect/i.test(
+    /too many connections? attempts|server_login_retry|connection terminated unexpectedly|timeout exceeded when trying to connect/i.test(
       e.message,
     )
   );
