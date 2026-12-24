@@ -500,11 +500,30 @@ if (EVAL_ENABLED === "true")
       };
     }),
   );
-app.get("/tracking-client.js", { schema: { hide: true } }, (_, res) =>
-  res
-    .type("application/javascript")
-    .send(readFileSync("public/tracking-client.js")),
-);
+for (const asset of [
+  "tracking-client.js",
+  "city.js",
+  "tracker.js",
+  "tracker.css",
+  "courier.svg",
+  "dm-sans.woff2",
+  "bricolage-grotesque.woff2",
+  "dm-sans-license.txt",
+  "bricolage-grotesque-license.txt",
+]) {
+  const mime = {
+    js: "application/javascript",
+    css: "text/css",
+    woff2: "font/woff2",
+    svg: "image/svg+xml",
+    txt: "text/plain",
+  };
+  app.get("/" + asset, { schema: { hide: true } }, (_, res) =>
+    res
+      .type(mime[asset.split(".").pop()])
+      .send(readFileSync("public/" + asset)),
+  );
+}
 app.get("/", { schema: { hide: true } }, (_, res) =>
   res.type("text/html").send(readFileSync("public/index.html")),
 );
