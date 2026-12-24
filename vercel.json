@@ -10,7 +10,12 @@
     },
     "api/worker.js": {
       "experimentalTriggers": [
-        { "type": "queue/v2beta", "topic": "tomato-dispatch" }
+        {
+          "type": "queue/v2beta",
+          "topic": "tomato-dispatch",
+          "maxConcurrency": 8,
+          "retryAfterSeconds": 2
+        }
       ]
     }
   },

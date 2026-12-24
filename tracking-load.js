@@ -164,7 +164,11 @@ try {
   await pool(list, (j) => status(j, k, "READY"));
   const deadline = Date.now() + 26000;
   while (list.some((j) => !j.rider)) {
-    assert(Date.now() < deadline, "Dispatch took too long");
+    assert(
+      Date.now() < deadline,
+      "Dispatch timeout: " + list.filter((j) => j.rider).length + " assigned",
+    );
+    await sleep(300);
     await pool(riders, async (r) => {
       for (const f of await offers(r)) {
         const job = jobs.get(f.order_id);

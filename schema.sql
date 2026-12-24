@@ -12,7 +12,12 @@ CREATE INDEX IF NOT EXISTS history ON offers(order_id,rider_id,expires);
 
 -- Serialize candidate reservation across serverless instances. The accept
 -- transaction converts an open reservation into an active order atomically.
-CREATE OR REPLACE FUNCTION dispatch_job(oid text) RETURNS int LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION dispatch_job(oid text) RETURNS int LANGUAGE plpgsql
+-- This short indexed query runs on every queue callback. Keep per-call
+-- memory bounded when a burst of orders enters READY simultaneously.
+SET jit = off
+SET work_mem = '1MB'
+AS $$
 DECLARE
  t bigint; job record; rider text; delay int;
 BEGIN
