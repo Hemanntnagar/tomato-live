@@ -1,3 +1,4 @@
+import { acquire } from "./reconnect.js";
 import pg from "pg";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { attachDatabasePool } from "@vercel/functions";
@@ -8,18 +9,30 @@ pg.types.setTypeParser(20, Number);
 const pool = hosted
   ? new pg.Pool({
       connectionString: process.env.DATABASE_URL,
-      max: 8,
+      max: 5,
+      connectionTimeoutMillis: 3000,
       idleTimeoutMillis: 5000,
     })
   : null;
 if (pool && process.env.VERCEL) attachDatabasePool(pool);
+pool?.on("error", (e) =>
+  console.warn("Idle database connection closed", e.code),
+);
 const context = new AsyncLocalStorage();
-function query(sql, params) {
+async function query(sql, params) {
   let i = 0;
-  return (context.getStore() || pool).query(
-    sql.replaceAll("?", () => "$" + ++i),
-    params,
-  );
+  const statement = sql.replaceAll("?", () => "$" + ++i);
+  const current = context.getStore();
+  if (current) return current.query(statement, params);
+  const client = await acquire(pool);
+  try {
+    const result = await client.query(statement, params);
+    client.release();
+    return result;
+  } catch (error) {
+    client.release(error);
+    throw error;
+  }
 }
 export const all = async (sql, ...args) =>
   hosted ? (await query(sql, args)).rows : local.all(sql, ...args);
@@ -59,7 +72,7 @@ export async function atomic(fn) {
     tail = work.catch(() => {});
     return work;
   }
-  const client = await pool.connect();
+  const client = await acquire(pool);
   try {
     await client.query("BEGIN");
     const result = await context.run(client, fn);

@@ -1,3 +1,4 @@
+import { transient } from "./reconnect.js";
 import { actor, all } from "./database.js";
 export async function snapshot(o) {
   return formatSnapshot(
@@ -112,6 +113,7 @@ export function stream(reply, id, exp) {
   });
   let prev = "",
     last = 0,
+    failedSince = 0,
     timer;
   const end = Math.min(exp * 1000, Date.now() + 240000);
   async function update() {
@@ -120,13 +122,24 @@ export function stream(reply, id, exp) {
     try {
       const data = await readForStream(id);
       if (res.destroyed || res.writableEnded) return;
+      failedSince = 0;
       if (data !== prev || Date.now() - last > 15000) {
         res.write("data: " + data + "\n\n");
         prev = data;
         last = Date.now();
       }
       timer = setTimeout(update, 450);
-    } catch {
+    } catch (error) {
+      failedSince ||= Date.now();
+      if (
+        !res.destroyed &&
+        transient(error) &&
+        Date.now() - failedSince < 15000
+      ) {
+        timer = setTimeout(update, 400 + Math.random() * 200);
+        return;
+      }
+      console.warn("Tracking read failed", error.code);
       res.end();
     }
   }

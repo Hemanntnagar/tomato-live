@@ -251,18 +251,24 @@ try {
       [...jobs.values()].reduce((s, j) => s + j.updates.length, 0),
       "snapshots. Cleaning up only this run.",
     );
-    let errors = 0;
-    await pool([...jobs.values()], async (j) => {
-      try {
-        const o = await api("orders/" + j.id, j.customer);
-        if (o.status === "PICKED_UP") await status(o, j.rider, "DELIVERED");
-        else if (!["CANCELLED", "DELIVERED"].includes(o.status))
-          await status(o, k, "CANCELLED");
-      } catch (e) {
-        errors++;
-        console.error("Cleanup failed", j.id, e.message);
-      }
-    });
-    log("Cleanup errors", errors);
+    let remaining = [...jobs.values()];
+    for (const delay of [0, 2000, 5000, 10000]) {
+      if (!remaining.length) break;
+      await sleep(delay);
+      const failed = [];
+      await pool(remaining, async (j) => {
+        try {
+          const o = await api("orders/" + j.id, j.customer);
+          if (o.status === "PICKED_UP") await status(o, j.rider, "DELIVERED");
+          else if (!["CANCELLED", "DELIVERED"].includes(o.status))
+            await status(o, k, "CANCELLED");
+        } catch (e) {
+          failed.push(j);
+        }
+      });
+      remaining = failed;
+    }
+    for (const j of remaining) console.error("Cleanup failed", j.id);
+    log("Cleanup errors", remaining.length);
   }
 }
