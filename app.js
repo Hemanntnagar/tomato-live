@@ -500,6 +500,11 @@ if (EVAL_ENABLED === "true")
       };
     }),
   );
+app.get("/tracking-client.js", { schema: { hide: true } }, (_, res) =>
+  res
+    .type("application/javascript")
+    .send(readFileSync("public/tracking-client.js")),
+);
 app.get("/", { schema: { hide: true } }, (_, res) =>
   res.type("text/html").send(readFileSync("public/index.html")),
 );

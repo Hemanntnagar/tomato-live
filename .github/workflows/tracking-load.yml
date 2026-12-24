@@ -1,6 +1,12 @@
 name: Production tracking load test
 on:
   workflow_dispatch:
+    inputs:
+      rounds:
+        description: Five-second movement rounds (120 for ten minutes)
+        type: choice
+        default: '12'
+        options: ['12', '120']
 
 permissions:
   contents: read
@@ -13,15 +19,16 @@ jobs:
   verify:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 18
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
       - name: Check all 300 production streams
         env:
           BASE_URL: https://tomato-live-dispatch.vercel.app
-        run: node tracking-load.js
+          ROUNDS: ${{ inputs.rounds }}
+        run: node tracking-load.js "$ROUNDS"

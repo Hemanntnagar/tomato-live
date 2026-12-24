@@ -526,29 +526,15 @@
         el("play").hidden = !s.rider;
         el("response").textContent = "Ask about this delivery.";
         const signal = controller.signal;
-        while (!signal.aborted) {
-          try {
-            const res = await request(
-              "orders/" + encodeURIComponent(s.id) + "/track",
-              s.token,
-              null,
-              signal,
-            );
-            let buffer = "";
-            for await (const chunk of res.body.pipeThrough(
-              new TextDecoderStream(),
-            )) {
-              const parts = (buffer + chunk).split("\n\n");
-              buffer = parts.pop();
-              for (const msg of parts)
-                if (msg.startsWith("data: ")) render(JSON.parse(msg.slice(6)));
-            }
-            if (!signal.aborted) el("connection").textContent = "Reconnecting…";
-          } catch (e) {
-            if (!signal.aborted) el("connection").textContent = e.message;
-            if (e.status && e.status < 500) return;
+        try {
+          const { followOrder } = await import("/tracking-client.js");
+          for await (const event of followOrder({ ...s, signal })) {
+            if (signal.aborted) return;
+            if (event.ended) el("connection").textContent = "Reconnecting…";
+            else render(event.data);
           }
-          await new Promise((resolve) => setTimeout(resolve, 1000));
+        } catch (e) {
+          if (!signal.aborted) el("connection").textContent = e.message;
         }
       }
       async function ask(btn) {

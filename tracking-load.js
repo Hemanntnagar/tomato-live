@@ -1,3 +1,4 @@
+import { followOrder } from "./public/tracking-client.js";
 import assert from "node:assert/strict";
 import {
   api,
@@ -12,7 +13,9 @@ import {
 } from "./client.js";
 
 const rounds = Number(process.argv[2] ?? 12);
-assert(Number.isInteger(rounds) && rounds >= 2 && rounds <= 30);
+assert(
+  Number.isInteger(rounds) && rounds >= 2 && (rounds <= 30 || rounds === 120),
+);
 const started = performance.now();
 const log = (...args) =>
   console.log(((performance.now() - started) / 1000).toFixed(2) + "s", ...args);
@@ -121,26 +124,44 @@ function frame(job, d) {
     ms: received - sample.start,
   });
 }
+const gaps = [],
+  lifetimes = [];
 async function subscribe(job) {
-  const res = await fetch(base + "/api/orders/" + job.id + "/track", {
-    headers: { Authorization: "Bearer " + job.customer.token },
+  let endedAt;
+  job.sessions = [];
+  for await (const event of followOrder({
+    base,
+    id: job.id,
+    token: job.customer.token,
     signal: controller.signal,
-  });
-  assert.equal(res.status, 200);
-  assert.match(res.headers.get("content-type"), /text\/event-stream/);
-  opened++;
-  let buffer = "";
-  try {
-    for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) {
-      const parts = (buffer + chunk).split("\n\n");
-      buffer = parts.pop();
-      for (const part of parts)
-        if (part.startsWith("data: ")) frame(job, JSON.parse(part.slice(6)));
+  })) {
+    if (event.ended) {
+      closed++;
+      if (event.error) throw event.error;
+      assert(
+        event.duration >= 235000 && event.duration < 250000,
+        "Unexpected SSE lifetime: " + event.duration,
+      );
+      lifetimes.push(event.duration);
+      endedAt = performance.now();
+      continue;
     }
-    if (!ending) throw Error("Unexpected end of SSE stream");
-  } finally {
-    closed++;
+    if (event.first) {
+      opened++;
+      if (endedAt !== undefined) {
+        const gap = performance.now() - endedAt;
+        gaps.push(gap);
+        assert(gap < 5000, "Slow reconnect: " + gap);
+        endedAt = undefined;
+      }
+      job.sessions.push(0);
+    }
+    const before = job.updates.length;
+    frame(job, event.data);
+    if (before > 0 && job.updates.length > before)
+      job.sessions[job.sessions.length - 1]++;
   }
+  if (!ending) throw Error("Stream stopped");
 }
 function stats(times) {
   const sorted = [...times].sort((a, b) => a - b);
@@ -151,7 +172,7 @@ let passed = false;
 try {
   log("Starting", base, "300 customers, 100 riders, 3 slots per rider");
   await pool(customers, async (customer, i) => {
-    const drop = { lat: near.lat + 0.025 + i * 0.00002, lng: near.lng };
+    const drop = { lat: near.lat + 0.035 + i * 0.00002, lng: near.lng };
     const o = await place(customer, k, drop);
     jobs.set(o.id, { ...o, customer, drop, updates: [] });
     await api(...payment(o));
@@ -224,6 +245,19 @@ try {
       return u.ms;
     });
     latencies.push(...times);
+    if ([49, 97].includes(n)) {
+      const expected = n === 49 ? 2 : 3;
+      assert(
+        list.every((j) => j.sessions.length === expected),
+        "Incomplete renewal",
+      );
+      log(
+        "Renewal",
+        expected - 1,
+        "complete for all 300 customers; gaps ms",
+        stats(gaps),
+      );
+    }
     log("Round", n, "received", times.length, "ping-to-frame ms", stats(times));
     assert(
       Math.max(...times) < 5000,
@@ -233,11 +267,24 @@ try {
   const concurrentSeconds = (performance.now() - connected) / 1000;
   await pool(list, (j) => status(j, j.rider, "DELIVERED"));
   await until(() => list.every((j) => j.finished), 8000, "delivery frames");
-  assert.equal(closed, 0);
+  const cycles = rounds === 120 ? 2 : 0;
+  assert.equal(opened, 300 * (cycles + 1));
+  assert.equal(closed, 300 * cycles);
+  for (const j of list) {
+    assert.equal(j.sessions.length, cycles + 1);
+    assert(
+      j.sessions.every((n) => n > 0),
+      "Missing movement in a subscription",
+    );
+  }
   log(
     JSON.stringify({
+      customers: list.length,
       streams: opened,
-      unexpectedCloses: closed,
+      renewals: closed,
+      reconnectMs: gaps.length ? stats(gaps) : undefined,
+      lifetimeMs: lifetimes.length ? stats(lifetimes) : undefined,
+      unexpectedCloses: closed - 300 * cycles,
       concurrentSeconds,
       locationAndEtaUpdates: latencies.length,
       deliveryFrames: list.length,

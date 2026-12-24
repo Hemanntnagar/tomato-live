@@ -99,3 +99,13 @@ BASE_URL=https://tomato-live-dispatch.vercel.app node tracking-load.js
 The test uses 300 distinct customer tokens and 100 riders with three slots each so all 300 deliveries can be active together. It verifies that another customer cannot open the same order, then waits for all 300 initial snapshots before starting 12 rounds of rider movement at five-second intervals. Each round sends 100 pings and expects all 300 streams to report the correct customer, rider, position, server ping timestamp and order-specific ETA. The simulated riders travel due north so the test can calculate distance independently from latitude. Latency runs from sending a ping to parsing the corresponding SSE frame on the test client. The test fails on missing or out-of-order movement, a latency of five seconds or more, a dropped connection or a missing delivery event. The default run covers a minute of movement and does not exercise the four-minute reconnect boundary.
 
 Repository maintainers can also start **Production tracking load test** manually from GitHub Actions on main after confirming Vercel is ready. The workflow runs against the live evaluation deployment and never runs automatically on pushes or pull requests.
+
+### Ten-minute tracking endurance
+
+Choose **120** rounds in the manual tracking workflow or run the command below against an authorized evaluation deployment.
+
+```sh
+BASE_URL=https://tomato-live-dispatch.vercel.app node tracking-load.js 120
+```
+
+The test uses the same authenticated streaming client as the browser. The clock starts after 300 customers have initial snapshots. It checks 120 rounds of movement for 100 riders, allowing three active orders per rider. Each customer must receive correct coordinates, timestamp and ETA for each ping, including around both four-minute stream renewals. All 300 must have a second subscription by round 49 and a third by round 97. The test checks that every subscription receives movement, each ended request lasted 235–250 seconds, each reconnection gap from EOF to the next valid snapshot is below five seconds, and every final delivery arrives. Gaps and ping-to-frame times are measured on the client.
