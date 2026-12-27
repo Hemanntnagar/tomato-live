@@ -6,10 +6,12 @@ Vercel hosts the frontend and Fastify functions in iad1. Neon PostgreSQL stores 
 
 ## Run
 
+Use Node 24 and a clean shell without DATABASE_URL or VERCEL for SQLite. Use two distinct secrets of at least 32 characters. Existing installations using the old sample webhook key must rotate it and configure signing clients before upgrading. Never enable evaluation on a private database.
+
 ```sh
 npm ci
 export JWT_SECRET="$(openssl rand -hex 32)"
-export WEBHOOK_SECRET=whsec_aiopen_r2_test
+export WEBHOOK_SECRET="$(openssl rand -hex 32)"
 export EVAL_ENABLED=true
 npm start
 ```
@@ -27,7 +29,7 @@ HOST, PORT and DB_PATH override bind address, port and database file. Evaluation
 
 ## Contract
 
-Use application/json and Authorization Bearer JWT for actor requests. Errors have the shape `{"error":{"code":409,"message":"..."}}`. Limits are 3,000 HTTP requests/minute per verified subject or unauthenticated source IP. JWTs use HS256, sub = actor UUID, role = customer, rider, restaurant or admin. To mint a local admin token with the server environment exported:
+Use application/json and Authorization Bearer JWT for actor requests. Errors have the shape `{"error":{"code":409,"message":"..."}}`. Limits are 3,000 HTTP requests/minute per verified subject or unauthenticated source IP. JWTs require an integer exp in Unix seconds and use HS256, sub = actor UUID, role = customer, rider, restaurant or admin. To mint a local admin token with the server environment exported:
 
 ```sh
 node -e 'console.log(require("jsonwebtoken").sign({role:"admin",sub:crypto.randomUUID()},process.env.JWT_SECRET,{expiresIn:"1h"}))'
@@ -52,11 +54,11 @@ The SSE endpoint returns a snapshot immediately, starts a new poll 450 ms after 
 
 ## Vercel deployment
 
-Use Node 24, connect a dedicated Neon integration (DATABASE_URL), and set JWT_SECRET, WEBHOOK_SECRET and EVAL_ENABLED in production. Deploy with the root vercel.json. The build applies schema.sql idempotently through migrate.js. The Vercel queue topic tomato-dispatch triggers api/worker.js. The app uses the deployment's queue identity. Do not commit environment files. For production verification run:
+Use Node 24, connect a dedicated Neon integration (DATABASE_URL), and set JWT_SECRET, WEBHOOK_SECRET and EVAL_ENABLED in production. Deploy with the root vercel.json. The build applies schema.sql idempotently through migrate.js. The Vercel queue topic tomato-dispatch triggers api/worker.js. The app uses the deployment's queue identity. Do not commit environment files. Only on an authorized, isolated evaluation deployment, export its WEBHOOK_SECRET and EVAL_URL and run:
 
 ```sh
-BASE_URL=https://tomato-live-dispatch.vercel.app node verify-cloud.js --expiry
-BASE_URL=https://tomato-live-dispatch.vercel.app node smoke.js
+BASE_URL="$EVAL_URL" node verify-cloud.js --expiry
+npm run smoke  # isolated local Chrome run
 ```
 
 The first test creates evaluation data, waits for actual offer expiry, races eight accepts and checks movement, support, cancellation and delivery. The browser check requires Chrome.
@@ -66,13 +68,13 @@ The first test creates evaluation data, waits for actual offer expiry, races eig
 READY enqueues a durable job in the same transaction. In production the order lock is held through queue publication. Publish failure rolls back READY. The worker locks the same order, checks its durable due time, and serializes reservations with a PostgreSQL advisory lock. A GiST point index bounds the Haversine search to 5 km. Consumers reschedule pending jobs and ignore completed ones. Rider row locks protect capacity during concurrent accepts. Without DATABASE_URL, local development uses a SQLite WAL database, an R-tree and a worker thread polling every 80 ms. Open offers reserve capacity. After 30 seconds untried riders take priority, then least recently tried riders. No match retries after two seconds in production or one second locally. Silence for 60 seconds removes eligibility. A partial unique index allows one open or accepted offer per order. Acceptance rechecks expiry, freshness, capacity and unassigned READY state under the write lock. Completion and cancellation release capacity. Existing assignments require operator intervention if a rider disappears. Rate limiting is per function instance on Vercel.
 
 ```sh
-npm test                 # isolated database, port 3198
+npm test                 # isolated database and ephemeral port
 npm run simulate         # live local server, 200 orders and 100 riders
 npm run simulate -- 300  # accelerated dispatch run
 node smoke.js            # desktop and mobile using installed Chrome
 ```
 
-Run simulations against an isolated evaluation database with no other active riders nearby. BASE_URL selects a different server for the simulator and browser checks. The simulator periodically moves riders and accelerates pickup and delivery. It checks unique assignments and capacity. The tests also exercise payment forgery, replay, access control, concurrent acceptance, location delivery, expiry, and offline filtering.
+Run simulations against an isolated evaluation database with no other active riders nearby. BASE_URL selects a different server for the simulator. Browser checks always launch isolated local servers. The simulator periodically moves riders and accelerates pickup and delivery. It checks unique assignments and capacity. The tests also exercise payment forgery, replay, access control, concurrent acceptance, location delivery, expiry, and offline filtering.
 
 ### Production load check
 
@@ -98,7 +100,7 @@ BASE_URL=https://tomato-live-dispatch.vercel.app node tracking-load.js
 
 The test uses 300 distinct customer tokens and 100 riders with three slots each so all 300 deliveries can be active together. It verifies that another customer cannot open the same order, then waits for all 300 initial snapshots before starting 12 rounds of rider movement at five-second intervals. Each round sends 100 pings and expects all 300 streams to report the correct customer, rider, position, server ping timestamp and order-specific ETA. The simulated riders travel due north so the test can calculate distance independently from latitude. Latency runs from sending a ping to parsing the corresponding SSE frame on the test client. The test fails on missing or out-of-order movement, a latency of five seconds or more, a dropped connection or a missing delivery event. The default run covers a minute of movement and does not exercise the four-minute reconnect boundary.
 
-Repository maintainers can also start **Production tracking load test** manually from GitHub Actions on main after confirming Vercel is ready. The workflow runs against the live evaluation deployment and never runs automatically on pushes or pull requests.
+Set the GitHub Actions WEBHOOK_SECRET repository secret for the evaluation environment before running the manual workflow. Repository maintainers can also start **Production tracking load test** manually from GitHub Actions on main after confirming Vercel is ready. The workflow runs against the live evaluation deployment and never runs automatically on pushes or pull requests.
 
 ### Ten-minute tracking endurance
 
@@ -119,3 +121,13 @@ BASE_URL=https://tomato-live-dispatch.vercel.app node tracking-load.js 360
 ```
 
 The timer starts after all 300 customers have received their first snapshot. Each of 100 riders sends a new position every five seconds for 30 minutes. The route length scales with the duration to keep destinations ahead of the riders. The runner checks all 108,000 customer movements, including timestamps and independent ETA calculations, and all 300 delivery events. It requires seven four-minute renewals per customer, records each renewal gap from EOF to the first snapshot, and checks that every subscription receives movement. The test uses three rider slots and the same streaming client as the dashboard. It creates persistent test records and consumes production resources.
+
+## Release and recovery
+
+Run `npm ci`, `npm run lint`, `npm test` and `npm run smoke` with Chrome installed. In a fresh checkout run `npm ci --omit=dev` and `npm run build`. The native JS release check parses the sources, starts private mode on temporary SQLite and checks assets, API documentation and readiness. It does not migrate a hosted database. See [engineering notes](ENGINEERING.md).
+
+For private operation set EVAL_ENABLED=false. Pass tokens from a trusted provisioning service. The tracker holds credentials in memory. Support reads one authorized snapshot per question, accepts up to 256 characters and cannot change an order. Unsupported questions receive guidance. Estimates exclude traffic and preparation uncertainty.
+
+Monitor GET /api/health for 503s, request failures and tracking read errors. Check dispatch separately for overdue jobs and queue retries. Health only verifies access to the orders table. Keep tokens, request bodies and precise coordinates out of monitoring.
+
+Before an upgrade stop writes, use SQLite's online backup API or the sqlite3 shell's .backup command, encrypt the snapshot and test PRAGMA integrity_check on a separate restore. Keep the previous image and its matching configuration. For rollback stop the service, preserve the failed volume, restore into a fresh volume and start the previous image. Verify readiness and reconcile any post-snapshot orders and payments before reopening writes. For hosted deployments rehearse migrations on a separate Neon branch, keep a pre-release restore point and coordinate queue consumers with the schema version. Never replay payment mutations blindly.
