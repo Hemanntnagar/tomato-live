@@ -50,6 +50,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function geometry() {
   const w = map.clientWidth,
     h = map.clientHeight;
+  if (!w || !h || !line.hasAttribute("d")) return;
   const scale = Math.min(w / 820, h / 640) * zoom;
   dx = clamp(dx, -w * (zoom - 1) * 0.5, w * (zoom - 1) * 0.5);
   dy = clamp(dy, -h * (zoom - 1) * 0.5, h * (zoom - 1) * 0.5);
@@ -104,6 +105,19 @@ for (const [id, n] of [
     dy = (320 - p.y) * scale * (zoom - 1);
     geometry();
   };
+map.onkeydown = (e) => {
+  const delta = {
+    ArrowLeft: [48, 0],
+    ArrowRight: [-48, 0],
+    ArrowUp: [0, 48],
+    ArrowDown: [0, -48],
+  }[e.key];
+  if (!delta || zoom <= 1) return;
+  e.preventDefault();
+  dx += delta[0];
+  dy += delta[1];
+  geometry();
+};
 map.onpointerdown = (e) => {
   if (zoom <= 1 || e.target.closest("button")) return;
   map.setPointerCapture(e.pointerId);
@@ -212,9 +226,12 @@ function connection(msg, live = false) {
 }
 function render(o) {
   order = o;
+  el("dashboard").setAttribute("aria-busy", "false");
+  el("copy").disabled = el("help").disabled = false;
   const i = states.indexOf(o.status),
     offline = o.location?.online === false;
-  connection(offline ? "Signal lost" : "Live updates", !offline);
+  if (i === 4 || i < 0) connection("Trip ended");
+  else connection(offline ? "Signal lost" : "Live updates", !offline);
   el("ref").textContent = "#" + o.id.slice(0, 8).toUpperCase();
   const estimate = o.eta_minutes;
   el("eta").classList.toggle("text", i === 4 || estimate == null);
@@ -258,17 +275,23 @@ function render(o) {
         name +
         (state === "current" && i >= 0
           ? "<small>" +
-            (offline ? "Waiting for rider location" : hints[j]) +
+            (offline
+              ? "Waiting for rider location"
+              : j === 0 && !o.paid
+                ? "Waiting for payment"
+                : hints[j]) +
             "</small>"
           : "") +
         "</div></li>"
       );
     })
     .join("");
+  el("steps").querySelector(".current")?.setAttribute("aria-current", "step");
   position(o);
 }
 async function request(path, token, body) {
   const res = await fetch("/api/" + path, {
+    signal: AbortSignal.timeout(10000),
     method: body ? "POST" : "GET",
     headers: {
       ...(token ? { Authorization: "Bearer " + token } : {}),
@@ -277,13 +300,21 @@ async function request(path, token, body) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json();
-  if (!res.ok) throw Error(data.error?.message || "Request failed");
+  if (!res.ok)
+    throw Object.assign(Error(data.error?.message || "Request failed"), {
+      status: res.status,
+    });
   return data;
 }
 async function connect(s) {
   controller?.abort();
   clearTimeout(timer);
   session = s;
+  el("connection").hidden = false;
+  el("welcome").hidden = true;
+  el("dashboard").hidden = false;
+  el("ask").reset();
+  el("supportRef").textContent = "#" + s.id.slice(0, 8).toUpperCase();
   controller = new AbortController();
   const signal = controller.signal;
   el("controls").hidden = !s.rider;
@@ -299,7 +330,10 @@ async function connect(s) {
     for await (const event of followOrder({ ...s, signal })) {
       if (signal.aborted) return;
       if (event.ended) connection("Reconnecting…");
-      else render(event.data);
+      else {
+        render(event.data);
+        if (["DELIVERED", "CANCELLED"].includes(event.data.status)) return;
+      }
     }
   } catch (e) {
     if (!signal.aborted) connection(e.message);
@@ -312,6 +346,10 @@ function playback(label, img) {
 }
 async function demo() {
   const v = ++version;
+  controller?.abort();
+  connection("Connecting");
+  el("copy").disabled = el("help").disabled = true;
+  el("dashboard").setAttribute("aria-busy", "true");
   clearTimeout(timer);
   el("controls").hidden = false;
   el("play").disabled = true;
@@ -367,8 +405,17 @@ async function demo() {
       );
     };
     await step();
-  } catch {
-    connection("Offline");
+  } catch (error) {
+    if (v !== version) return;
+    if (error.status === 404) {
+      el("controls").hidden =
+        el("dashboard").hidden =
+        el("connection").hidden =
+          true;
+      el("welcome").hidden = false;
+      return;
+    }
+    connection("Demo unavailable");
     playback("Retry", "restart");
     el("play").onclick = demo;
   } finally {
@@ -376,7 +423,7 @@ async function demo() {
   }
 }
 el("restart").onclick = demo;
-el("track").onclick = () => el("modal").showModal();
+el("begin").onclick = el("track").onclick = () => el("modal").showModal();
 el("help").onclick = () => el("support").showModal();
 document
   .querySelectorAll(".close")
@@ -395,8 +442,16 @@ document.querySelectorAll("dialog").forEach(
         d.close();
     }),
 );
+let attempt = 0;
+el("modal").addEventListener("close", () => {
+  attempt++;
+  el("form").reset();
+  el("error").textContent = "";
+  el("form").querySelector("button").disabled = false;
+});
 el("form").onsubmit = async (e) => {
   e.preventDefault();
+  const current = ++attempt;
   const fields = new FormData(e.target),
     s = { id: fields.get("order").trim(), token: fields.get("token").trim() };
   el("error").textContent = "";
@@ -404,9 +459,10 @@ el("form").onsubmit = async (e) => {
     el("error").textContent = "Both fields are required.";
     return;
   }
+  el("form").querySelector("button").disabled = true;
   try {
     const o = await request("orders/" + encodeURIComponent(s.id), s.token);
-    if (!el("modal").open) return;
+    if (current !== attempt || !el("modal").open) return;
     const claims = JSON.parse(
       atob(s.token.split(".")[1].replaceAll("-", "+").replaceAll("_", "/")),
     );
@@ -418,7 +474,17 @@ el("form").onsubmit = async (e) => {
     connect(s);
     render(o);
   } catch (error) {
-    el("error").textContent = error.message;
+    if (current === attempt) {
+      el("form").querySelector("button").disabled = false;
+      el("error").textContent =
+        error.status === 401
+          ? "Check your token or request a new one."
+          : error.status === 403
+            ? "This token cannot access that order."
+            : error.status === 404
+              ? "Order not found. Check the order ID."
+              : error.message;
+    }
   }
 };
 el("copy").onclick = async () => {
@@ -431,18 +497,30 @@ el("copy").onclick = async () => {
   }
   setTimeout(() => (el("toast").textContent = ""), 2600);
 };
-el("questions").onclick = async (e) => {
-  if (!e.target.closest("button") || !session) return;
-  const s = session;
+let queryId = 0;
+async function ask(question) {
+  if (!session || !question.trim()) return;
+  const s = session,
+    id = ++queryId;
   el("response").textContent = "Checking your order…";
   try {
-    const answer = await request("support/ask", s.token, {
+    const data = await request("support/ask", s.token, {
       order_id: s.id,
-      question: e.target.textContent,
+      question,
     });
-    if (session === s) el("response").textContent = answer.answer;
+    if (id === queryId && s === session)
+      el("response").textContent = data.answer;
   } catch (error) {
-    el("response").textContent = error.message;
+    if (id === queryId && s === session)
+      el("response").textContent = error.message;
   }
+}
+el("questions").onclick = (e) => {
+  const button = e.target.closest("button");
+  if (button) ask(button.textContent);
+};
+el("ask").onsubmit = (e) => {
+  e.preventDefault();
+  ask(el("question").value);
 };
 demo();

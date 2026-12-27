@@ -10,6 +10,15 @@ const corpus = Object.entries(training).map(([name, s]) => [name, tokens(s)]);
 const vocabulary = new Set(corpus.flatMap(([, words]) => words));
 function intent(q) {
   const words = tokens(q).filter((w) => vocabulary.has(w));
+  if (
+    !words.some((w) =>
+      /^(where|track|location|rider|status|when|arrive|eta|time|far|update|late|delayed|delay|taking|slow|stuck|waiting|overdue|happened)$/.test(
+        w,
+      ),
+    ) ||
+    /\b(cancel|refund|change|password|ignore|instructions|token)\b/i.test(q)
+  )
+    return "unsupported";
   const scores = corpus.map(([name, s]) => [
     name,
     words.reduce(
@@ -32,7 +41,7 @@ function delay(o) {
   if (o.status === "ACCEPTED")
     return ["preparation", "The restaurant has not marked it ready."];
   if (!o.rider_id) return ["dispatch", "Waiting for a rider to accept."];
-  if (!o.location.online)
+  if (!o.location?.online)
     return ["signal_lost", "No rider ping in the last minute."];
   return o.status === "READY"
     ? ["pickup", "Waiting for pickup."]
@@ -41,6 +50,16 @@ function delay(o) {
 export function ask(question, readOrder) {
   const tool = intent(question);
   const o = readOrder();
+  if (tool === "unsupported")
+    return {
+      order_id: o.id,
+      status: o.status,
+      intent: tool,
+      tool_calls: ["get_order"],
+      delay_reason: null,
+      answer:
+        "I can only check delivery progress, arrival time or delays. Try asking “Where is my order?”",
+    };
   const [delay_reason, detail] = delay(o);
   const place = o.location?.online
     ? " Rider at " +
@@ -49,10 +68,14 @@ export function ask(question, readOrder) {
       o.location.lng.toFixed(5) +
       "."
     : "";
-  const eta = o.eta_minutes == null ? "" : " ETA " + o.eta_minutes + " min.";
+  const eta =
+    delay_reason === "closed" || o.eta_minutes == null
+      ? ""
+      : " ETA " + o.eta_minutes + " min.";
   return {
     order_id: o.id,
     status: o.status,
+    intent: tool,
     delay_reason,
     tool_calls:
       tool === "delay" ? ["get_order", "classify_delay"] : ["get_order"],

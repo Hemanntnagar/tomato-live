@@ -3,6 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Follow your Tomato delivery from restaurant pickup to your door with live progress and arrival estimates."
+    />
     <title>Order tracking · Tomato Live</title>
     <link
       rel="icon"
@@ -62,7 +66,20 @@
           </button>
         </div>
       </div>
-      <div class="layout">
+      <section id="welcome" hidden>
+        <img src="/courier.svg" alt="" />
+        <div>
+          <h2>Follow your delivery</h2>
+          <p>
+            Use the order ID and customer token from your restaurant to see
+            progress, rider updates and your estimated arrival.
+          </p>
+          <button class="dark" id="begin">
+            Enter order details <i data-i="next"></i>
+          </button>
+        </div>
+      </section>
+      <div class="layout" id="dashboard" aria-busy="true">
         <div class="sidebar">
           <section class="order">
             <div class="hero">
@@ -105,6 +122,7 @@
                 <h2>Order progress</h2>
                 <button
                   id="copy"
+                  disabled
                   title="Copy order ID"
                   aria-label="Copy order ID"
                 >
@@ -114,13 +132,19 @@
               <ol id="steps"></ol>
             </div>
           </section>
-          <button id="help">
+          <button id="help" disabled>
             <span class="help-icon"><i data-i="headset"></i></span
             ><span><b>Need help?</b><small>Ask about your delivery</small></span
             ><i data-i="next"></i>
           </button>
         </div>
-        <section class="map" id="map" aria-label="Schematic delivery map">
+        <section
+          class="map"
+          id="map"
+          tabindex="0"
+          aria-description="Zoom in and use arrow keys to pan."
+          aria-label="Schematic delivery map"
+        >
           <svg id="view" viewBox="0 0 820 640" aria-hidden="true">
             <defs>
               <mask id="done">
@@ -174,7 +198,7 @@
         >API documentation <i data-i="arrow"></i
       ></a>
     </main>
-    <dialog id="modal">
+    <dialog id="modal" aria-label="Track an order">
       <div class="summary">
         <h2>Track an order</h2>
         <button class="close" aria-label="Close"><i data-i="close"></i></button>
@@ -185,11 +209,13 @@
           >Order ID<input
             required
             name="order"
+            maxlength="256"
             placeholder="Order ID"
             autocomplete="off" /></label
         ><label
           >Customer token<input
             name="token"
+            maxlength="4096"
             required
             type="password"
             placeholder="Customer JWT"
@@ -201,15 +227,27 @@
         </button>
       </form>
     </dialog>
-    <dialog id="support">
+    <dialog id="support" aria-label="Delivery support">
       <div class="summary">
         <h2>Delivery support</h2>
         <button class="close" aria-label="Close"><i data-i="close"></i></button>
       </div>
-      <p>Get an update for your current order.</p>
+      <p>
+        Ask about the status, arrival time or delay for <b id="supportRef"></b>.
+      </p>
       <div id="questions">
         <button>Where is my order?</button><button>Why is it late?</button>
       </div>
+      <form id="ask">
+        <label
+          >Delivery question<input
+            id="question"
+            required
+            maxlength="256"
+            autocomplete="off"
+            placeholder="When will it arrive?" /></label
+        ><button class="dark">Ask about this order</button>
+      </form>
       <p id="response" role="status"></p>
     </dialog>
     <div id="toast" role="status"></div>

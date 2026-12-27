@@ -15,8 +15,8 @@
 }
 :root {
   --ink: #211f1d;
-  --grey: #75736f;
-  --red: #ec3b24;
+  --grey: #66635e;
+  --red: #c52f1b;
   --edge: #e9e7e2;
   --shadow: 0 2px 4px #36230904, 0 6px 20px #36230904;
 }
@@ -251,7 +251,7 @@ h1 {
   flex: 1;
 }
 .hero {
-  background: linear-gradient(112deg, #e8331c, #fd5030);
+  background: linear-gradient(112deg, #b92010, #d82f18 48%, #fd5030);
   color: white;
   min-height: 185px;
   padding: 30px 6.5%;
@@ -376,7 +376,7 @@ li svg {
   font-weight: 750;
 }
 .future {
-  color: #918e89;
+  color: #706c66;
   font-weight: 550;
 }
 li small,
@@ -584,7 +584,7 @@ label {
 input {
   padding: 13px;
   border-radius: 12px;
-  border: 1px solid #dbd9d3;
+  border: 1px solid #89847e;
   margin-top: 7px;
   font-weight: 450;
 }
@@ -917,10 +917,14 @@ form .dark {
   }
 }
 @media (max-width: 365px) {
+  .headline {
+    flex-direction: column;
+    align-items: start;
+    gap: 4px;
+  }
   .live {
-    font-size: 0;
-    gap: 0;
-    padding: 6px;
+    font-size: 10px;
+    padding: 4px 8px;
   }
   .eyeline {
     font-size: 12px;
@@ -930,5 +934,68 @@ form .dark {
   }
   #eta.text {
     font-size: 25px;
+  }
+}
+#welcome {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(24px, 6vw, 88px);
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 24px;
+  padding: clamp(28px, 7vw, 100px);
+  box-shadow: var(--shadow);
+}
+#welcome img {
+  width: min(300px, 40%);
+}
+#welcome div {
+  max-width: 360px;
+}
+#welcome h2 {
+  font:
+    750 30px BG,
+    DM,
+    sans-serif;
+  letter-spacing: -1px;
+}
+#welcome button {
+  margin-top: 24px;
+}
+#map:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+#dashboard[aria-busy="true"] #steps {
+  height: 230px;
+  background: repeating-linear-gradient(
+    transparent 0 18px,
+    #eeeae5 18px 32px,
+    transparent 32px 46px
+  );
+  width: 62%;
+}
+#dashboard[aria-busy="true"] .anchor,
+#dashboard[aria-busy="true"] #rider {
+  visibility: hidden;
+}
+#response:not(:empty) {
+  border-left: 3px solid var(--red);
+  border-radius: 4px 12px 12px 4px;
+}
+@media (max-width: 640px) {
+  #welcome {
+    flex-direction: column;
+    text-align: center;
+  }
+  #welcome button {
+    margin-inline: auto;
+  }
+  dialog {
+    padding: 20px;
+  }
+  input {
+    font-size: 16px;
   }
 }
