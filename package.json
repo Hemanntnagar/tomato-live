@@ -6,7 +6,10 @@
   "scripts": {
     "test": "node --test",
     "start": "node server.js",
-    "simulate": "node simulator.js"
+    "simulate": "node simulator.js",
+    "smoke": "node smoke.js",
+    "build": "node build.js",
+    "lint": "prettier --check \"*.js\" \"api/*.js\" \"public/*.{js,html,css}\""
   },
   "keywords": [],
   "type": "module",
@@ -28,5 +31,10 @@
   "devDependencies": {
     "playwright-core": "^1.66.1",
     "prettier": "^3.10.3"
+  },
+  "overrides": {
+    "@vercel/queue": {
+      "minimatch": "11.0.22"
+    }
   }
 }

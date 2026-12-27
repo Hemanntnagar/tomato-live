@@ -19,15 +19,14 @@ export async function api(path, user, body, extra = {}) {
   return data;
 }
 export function payment(o, t = Math.floor(Date.now() / 1000)) {
+  if (!process.env.WEBHOOK_SECRET)
+    throw Error("Set WEBHOOK_SECRET before signing mock payments");
   const body = {
     id: randomUUID(),
     type: "payment.succeeded",
     data: { order_id: o.id, amount: o.total },
   };
-  const sig = createHmac(
-    "sha256",
-    process.env.WEBHOOK_SECRET || "whsec_aiopen_r2_test",
-  )
+  const sig = createHmac("sha256", process.env.WEBHOOK_SECRET)
     .update(t + "." + JSON.stringify(body))
     .digest("hex");
   return [

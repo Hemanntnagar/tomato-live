@@ -103,12 +103,17 @@ async function flush() {
   }
 }
 
+const streams = new Set();
+export function closeStreams() {
+  for (const response of streams) response.end();
+}
 export function stream(reply, id, exp) {
   reply.hijack();
   const res = reply.raw;
+  streams.add(res);
   res.writeHead(200, {
     "Content-Type": "text/event-stream; charset=utf-8",
-    "Cache-Control": "private, no-cache, no-transform",
+    "Cache-Control": "private, no-store, no-transform",
     "X-Accel-Buffering": "no",
   });
   let prev = "",
@@ -121,6 +126,7 @@ export function stream(reply, id, exp) {
     if (Date.now() >= end || res.writableLength > 65536) return res.end();
     try {
       const data = await readForStream(id);
+      if (Date.now() >= end) return res.end();
       if (res.destroyed || res.writableEnded) return;
       failedSince = 0;
       if (data !== prev || Date.now() - last > 15000) {
@@ -143,6 +149,9 @@ export function stream(reply, id, exp) {
       res.end();
     }
   }
-  res.on("close", () => clearTimeout(timer));
+  res.on("close", () => {
+    streams.delete(res);
+    clearTimeout(timer);
+  });
   update();
 }

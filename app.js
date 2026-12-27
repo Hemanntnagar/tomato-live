@@ -19,11 +19,28 @@ import {
 import { snapshot, stream } from "./tracking.js";
 import { ask } from "./support.js";
 const { JWT_SECRET, WEBHOOK_SECRET, EVAL_ENABLED } = process.env;
-if (!WEBHOOK_SECRET || !(JWT_SECRET?.length >= 32))
-  throw Error("Set WEBHOOK_SECRET and JWT_SECRET (32+ characters)");
+if (
+  !(WEBHOOK_SECRET?.length >= 32) ||
+  WEBHOOK_SECRET === JWT_SECRET ||
+  !(JWT_SECRET?.length >= 32)
+)
+  throw Error("Set distinct WEBHOOK_SECRET and JWT_SECRET (32+ characters)");
 const app = Fastify({
   bodyLimit: 65536,
   ajv: { customOptions: { coerceTypes: false } },
+});
+app.addHook("onRequest", async (req, res) => {
+  res
+    .header("X-Content-Type-Options", "nosniff")
+    .header("Referrer-Policy", "no-referrer")
+    .header("X-Frame-Options", "DENY");
+  if (req.url.startsWith("/api/"))
+    res.header("Cache-Control", "private, no-store");
+  if (req.url.split("?")[0] === "/")
+    res.header(
+      "Content-Security-Policy",
+      "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    );
 });
 await app.register(swagger, {
   openapi: {
@@ -34,31 +51,51 @@ await app.register(swagger, {
   },
 });
 app.get("/docs", { schema: { hide: true } }, (_, res) =>
-  res
-    .type("text/html")
-    .send(
-      `<!doctype html><title>Tomato Live API</title><link rel="stylesheet" href="/docs/static/swagger-ui.css"><div id="docs"></div><script src="/docs/static/swagger-ui-bundle.js"></script><script>SwaggerUIBundle({url:'/openapi.json',dom_id:'#docs'})</script>`,
-    ),
+  res.type("text/html; charset=utf-8").send(readFileSync("public/docs.html")),
 );
 for (const asset of ["swagger-ui.css", "swagger-ui-bundle.js"])
   app.get("/docs/static/" + asset, { schema: { hide: true } }, (_, res) =>
     res
-      .type(asset.endsWith("js") ? "application/javascript" : "text/css")
+      .type(
+        asset.endsWith("js")
+          ? "application/javascript; charset=utf-8"
+          : "text/css",
+      )
       .send(readFileSync("node_modules/@fastify/swagger-ui/static/" + asset)),
   );
 
+app.decorateRequest("user", null);
+app.addHook("onRequest", async (req) => {
+  const token = req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1];
+  if (!token) return;
+  try {
+    const user = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
+    if (
+      typeof user.sub === "string" &&
+      user.sub.trim() &&
+      Number.isSafeInteger(user.exp)
+    )
+      req.user = user;
+  } catch (error) {
+    if (!(error instanceof jwt.JsonWebTokenError)) throw error;
+    // Invalid credentials share the unauthenticated IP quota.
+  }
+});
 await app.register(limit, {
   max: 3000,
   timeWindow: 60000,
-  keyGenerator: (req) => {
-    try {
-      return jwt.verify(req.headers.authorization?.slice(7), JWT_SECRET, {
-        algorithms: ["HS256"],
-      }).sub;
-    } catch {
-      return req.ip;
-    }
-  },
+  keyGenerator: (req) => (req.user ? "actor:" + req.user.sub : "ip:" + req.ip),
+});
+app.get("/api/health", async (req, res) => {
+  try {
+    await one("SELECT id FROM orders LIMIT 1");
+    return { status: "ok" };
+  } catch (e) {
+    console.error(
+      JSON.stringify({ event: "health", code: e.code, request: req.id }),
+    );
+    return res.code(503).send({ status: "unavailable" });
+  }
 });
 app.removeContentTypeParser("application/json");
 app.addContentTypeParser(
@@ -81,7 +118,15 @@ function error(reply, code, message) {
 }
 app.setErrorHandler((e, req, res) => {
   const code = e.statusCode || 500;
-  if (code >= 500) console.error(e);
+  if (code >= 500)
+    console.error(
+      JSON.stringify({
+        request: req.id,
+        route: req.routeOptions.url,
+        code: e.code,
+        status: code,
+      }),
+    );
   return error(res, code, code >= 500 ? "Internal error" : e.message);
 });
 app.setNotFoundHandler((q, r) => error(r, 404, "Not found"));
@@ -108,15 +153,11 @@ function route(method, path, roles, body, handler, headers) {
     },
     handler: async (req, res) => {
       if (roles) {
-        try {
-          req.user = jwt.verify(
-            req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1],
-            JWT_SECRET,
-            { algorithms: ["HS256"] },
-          );
-        } catch {
-          check(false, 401, "Invalid bearer token");
-        }
+        check(
+          req.user && req.user.exp > Date.now() / 1000,
+          401,
+          "Invalid bearer token",
+        );
         check(roles.split(" ").includes(req.user.role), 403, "Forbidden");
         if (path.startsWith("riders/"))
           check(req.user.sub === req.params.id, 403, "Wrong rider");
@@ -212,7 +253,19 @@ post(
       delivery_location: point,
       dropoff: point,
       customer_id: str,
-      items: { type: "array", maxItems: 100, items: { type: "object" } },
+      items: {
+        type: "array",
+        maxItems: 100,
+        items: obj(
+          {
+            price: amount,
+            unit_price: amount,
+            quantity: { type: "integer", minimum: 1 },
+            qty: { type: "integer", minimum: 1 },
+          },
+          [],
+        ),
+      },
     },
     ["restaurant_id"],
   ),
@@ -289,7 +342,7 @@ post(
   obj({ order_id: str, question: str, message: str }, ["order_id"]),
   async (q) => {
     const question = q.body.question || q.body.message;
-    check(question, 400, "Question required");
+    check(question?.trim(), 400, "Question required");
     const data = await snapshot(await owned(q.body.order_id, q.user));
     return ask(question, () => data);
   },
@@ -512,20 +565,25 @@ for (const asset of [
   "bricolage-grotesque-license.txt",
 ]) {
   const mime = {
-    js: "application/javascript",
+    js: "application/javascript; charset=utf-8",
     css: "text/css",
     woff2: "font/woff2",
     svg: "image/svg+xml",
     txt: "text/plain",
   };
+  const bytes = readFileSync("public/" + asset);
   app.get("/" + asset, { schema: { hide: true } }, (_, res) =>
     res
       .type(mime[asset.split(".").pop()])
-      .send(readFileSync("public/" + asset)),
+      .header(
+        "Cache-Control",
+        asset.endsWith(".woff2") ? "public, max-age=86400" : "no-cache",
+      )
+      .send(bytes),
   );
 }
 app.get("/", { schema: { hide: true } }, (_, res) =>
-  res.type("text/html").send(readFileSync("public/index.html")),
+  res.type("text/html; charset=utf-8").send(readFileSync("public/index.html")),
 );
 app.get("/openapi.json", { schema: { hide: true } }, () => app.swagger());
 

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><link rel="icon" href="/courier.svg" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Tomato Live API</title
+  ><link rel="stylesheet" href="/docs/static/swagger-ui.css" /><style>
+    body {
+      margin: 0;
+      background: #faf9f6;
+    }
+    nav {
+      padding: 20px max(20px, 5vw);
+      background: white;
+      border-bottom: 1px solid #e9e7e2;
+    }
+    nav a {
+      font: bold 16px system-ui;
+      color: #b92010;
+      text-decoration: none;
+    }
+    .swagger-ui .opblock .opblock-summary-path {
+      min-width: 0;
+      overflow-wrap: anywhere;
+      display: block;
+    }
+    .swagger-ui .opblock .opblock-summary {
+      flex-wrap: wrap;
+    }
+    @media (max-width: 640px) {
+      .swagger-ui .opblock .opblock-summary-description {
+        display: none;
+      }
+      .swagger-ui .opblock .opblock-summary-path {
+        font-size: 12px;
+      }
+      .swagger-ui .opblock .opblock-summary-method {
+        min-width: 48px;
+        font-size: 11px;
+      }
+      .swagger-ui .opblock-summary-control {
+        min-width: 0;
+      }
+      .swagger-ui .info .title {
+        font-size: 26px;
+      }
+    }
+  </style>
+  <nav><a href="/">← Tomato Live tracking</a></nav>
+  <main id="docs"></main>
+  <script src="/docs/static/swagger-ui-bundle.js"></script>
+  <script>
+    SwaggerUIBundle({
+      url: "/openapi.json",
+      dom_id: "#docs",
+      validatorUrl: null,
+    });
+  </script>
+</html>

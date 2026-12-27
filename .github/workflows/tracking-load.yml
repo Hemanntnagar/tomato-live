@@ -29,6 +29,7 @@ jobs:
           node-version: 24
       - name: Check all 300 production streams
         env:
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
           BASE_URL: https://tomato-live-dispatch.vercel.app
           ROUNDS: ${{ inputs.rounds }}
         run: node tracking-load.js "$ROUNDS"
