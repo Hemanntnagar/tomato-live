@@ -6,7 +6,7 @@ Vercel hosts the frontend and Fastify functions in iad1. Neon PostgreSQL stores 
 
 ## Run
 
-Use Node 24 and a clean shell without DATABASE_URL or VERCEL for SQLite. Use two distinct secrets of at least 32 characters. Existing installations using the old sample webhook key must rotate it and configure signing clients before upgrading. Never enable evaluation on a private database.
+Use Node 24 and a clean shell without DATABASE_URL or VERCEL for SQLite. Use two distinct secrets of at least 32 characters. Existing installations using the old sample webhook key must rotate it and configure signing clients before accepting payments. Missing, short or reused webhook secrets disable payment processing with HTTP 503 while tracking remains available. Never enable evaluation on a private database.
 
 ```sh
 npm ci

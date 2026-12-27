@@ -56,3 +56,28 @@ test("support stays read-only, avoids stale coordinates and handles closed trips
     /ETA/,
   );
 });
+
+test("legacy webhook configuration keeps tracking available and rejects payment processing", async (t) => {
+  const { base, close } = await launch(true, "short");
+  t.after(close);
+  const health = await fetch(base + "/api/health");
+  assert.equal(health.status, 200);
+  const trip = await fetch(base + "/api/eval/trip", { method: "POST" });
+  assert.equal(trip.status, 200);
+  const { id, token } = await trip.json();
+  const read = await fetch(base + "/api/orders/" + id, {
+    headers: { Authorization: "Bearer " + token },
+  });
+  assert.equal(read.status, 200);
+  assert.equal((await read.json()).id, id);
+  const payment = await fetch(base + "/api/payments/webhook", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-signature": "invalid" },
+    body: JSON.stringify({
+      id: "test",
+      type: "payment.succeeded",
+      data: { order_id: id, amount: 480 },
+    }),
+  });
+  assert.equal(payment.status, 503);
+});

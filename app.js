@@ -19,12 +19,13 @@ import {
 import { snapshot, stream } from "./tracking.js";
 import { ask } from "./support.js";
 const { JWT_SECRET, WEBHOOK_SECRET, EVAL_ENABLED } = process.env;
-if (
-  !(WEBHOOK_SECRET?.length >= 32) ||
-  WEBHOOK_SECRET === JWT_SECRET ||
-  !(JWT_SECRET?.length >= 32)
-)
-  throw Error("Set distinct WEBHOOK_SECRET and JWT_SECRET (32+ characters)");
+if (!(JWT_SECRET?.length >= 32)) throw Error("Set JWT_SECRET (32+ characters)");
+const webhookReady =
+  WEBHOOK_SECRET?.length >= 32 && WEBHOOK_SECRET !== JWT_SECRET;
+if (!webhookReady)
+  console.warn(
+    "Payments disabled. Set WEBHOOK_SECRET to a distinct value of at least 32 characters.",
+  );
 const app = Fastify({
   bodyLimit: 65536,
   ajv: { customOptions: { coerceTypes: false } },
@@ -356,6 +357,7 @@ post(
     data: obj({ order_id: str, amount }),
   }),
   async (q) => {
+    check(webhookReady, 503, "Payment processing unavailable");
     const m = /^t=(\d+),\s*v1=([a-f\d]{64})$/i.exec(q.headers["x-signature"]);
     check(
       m && Math.abs(Date.now() / 1000 - Number(m[1])) <= 300,
@@ -571,7 +573,7 @@ for (const asset of [
     svg: "image/svg+xml",
     txt: "text/plain",
   };
-  const bytes = readFileSync("public/" + asset);
+  let bytes;
   app.get("/" + asset, { schema: { hide: true } }, (_, res) =>
     res
       .type(mime[asset.split(".").pop()])
@@ -579,7 +581,7 @@ for (const asset of [
         "Cache-Control",
         asset.endsWith(".woff2") ? "public, max-age=86400" : "no-cache",
       )
-      .send(bytes),
+      .send((bytes ??= readFileSync("public/" + asset))),
   );
 }
 app.get("/", { schema: { hide: true } }, (_, res) =>
