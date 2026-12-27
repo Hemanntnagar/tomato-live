@@ -9,7 +9,8 @@
     "simulate": "node simulator.js",
     "smoke": "node smoke.js",
     "build": "node build.js",
-    "lint": "prettier --check \"*.js\" \"api/*.js\" \"public/*.{js,html,css}\""
+    "lint": "prettier --check \"*.js\" \"api/*.js\" \"public/*.{js,html,css}\"",
+    "walkthrough": "node --test --test-reporter=spec walkthrough.test.js"
   },
   "keywords": [],
   "type": "module",

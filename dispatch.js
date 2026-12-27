@@ -41,6 +41,16 @@ export function tick(now = Date.now()) {
         now,
       );
       const r = nearest(job, now);
+      if (r && job.automatic) {
+        run(
+          "UPDATE orders SET rider_id=?,changed=? WHERE id=? AND status='READY' AND rider_id IS NULL",
+          r.id,
+          now,
+          job.order_id,
+        );
+        run("DELETE FROM jobs WHERE order_id=?", job.order_id);
+        continue;
+      }
       if (r)
         run(
           "INSERT INTO offers VALUES(?,?,?,?,'open')",

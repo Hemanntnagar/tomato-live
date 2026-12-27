@@ -185,7 +185,7 @@ try {
   });
   log("Paid and accepted", orders.size);
   await pool([...orders.values()], async (o) => {
-    const ready = await status(o, k, "READY");
+    const ready = await status(o, k, "READY", "offer");
     assert.equal(ready.status, "READY");
   });
   log("READY", orders.size);

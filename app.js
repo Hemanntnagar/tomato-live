@@ -403,7 +403,13 @@ const transitions = {
 post(
   "orders/:id/status",
   "customer restaurant rider admin",
-  obj({ status: { enum: [...Object.keys(transitions), "CANCELLED"] } }),
+  obj(
+    {
+      status: { enum: [...Object.keys(transitions), "CANCELLED"] },
+      dispatch: { enum: ["automatic", "offer"] },
+    },
+    ["status"],
+  ),
   async (q) =>
     atomic(async () => {
       const o = await owned(q.params.id, q.user),
@@ -431,7 +437,12 @@ post(
           "Illegal transition or payment pending",
         );
         if (s === "READY")
-          await run("INSERT INTO jobs VALUES(?,?)", o.id, Date.now());
+          await run(
+            "INSERT INTO jobs(order_id,due,automatic) VALUES(?,?,?)",
+            o.id,
+            Date.now(),
+            q.body.dispatch === "offer" ? 0 : 1,
+          );
       }
       await run(
         "UPDATE orders SET status=?,changed=? WHERE id=?",
@@ -456,6 +467,12 @@ post("riders/:id/location", "rider", point, async (q) => {
   );
   return { online: true, seen };
 });
+get("riders/:id/orders", "rider", async (q) => ({
+  orders: await all(
+    "SELECT id,status FROM orders WHERE rider_id=? AND status IN ('READY','PICKED_UP') ORDER BY changed",
+    q.params.id,
+  ),
+}));
 get("riders/:id/offers", "rider", async (q) => ({
   offers: await all(
     "SELECT offer_id,order_id,expires FROM offers WHERE rider_id=? AND state='open' AND expires>?",
@@ -477,6 +494,9 @@ post("riders/:id/offers/:offerId/accept", "rider", null, async (q) =>
     );
     if (hosted && f) {
       await order(f.order_id);
+      // Do not let a reservation expire between validation and conversion
+      // while a dispatcher counts available slots.
+      await one("SELECT pg_advisory_xact_lock(752901)");
       check(
         await one(
           "SELECT 1 FROM offers WHERE offer_id=? AND state='open' AND expires>?",
@@ -489,7 +509,7 @@ post("riders/:id/offers/:offerId/accept", "rider", null, async (q) =>
     }
     check(f, 409, "Offer unavailable");
     check(
-      r.seen > now - 60000 && (await load(r.id)) < r.capacity,
+      r.seen > Date.now() - 60000 && (await load(r.id)) < r.capacity,
       409,
       "Offline or full",
     );

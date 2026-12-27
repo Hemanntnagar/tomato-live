@@ -42,7 +42,7 @@ const move = (r, d) => ping(r, { ...near, lat: near.lat + d });
 await move(a, 0.001);
 await move(b, 0.005);
 const start = Date.now();
-await status(o, k, "READY");
+await status(o, k, "READY", "offer");
 async function waitOffer(r) {
   for (let i = 0; i < 24; i++) {
     const f = (await offers(r)).find((f) => f.order_id === o.id);

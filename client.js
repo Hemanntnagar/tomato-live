@@ -37,8 +37,8 @@ export function payment(o, t = Math.floor(Date.now() / 1000)) {
   ];
 }
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-export const status = (o, u, status) =>
-  api("orders/" + o.id + "/status", u, { status });
+export const status = (o, u, status, dispatch) =>
+  api("orders/" + o.id + "/status", u, { status, dispatch });
 export const offers = (r) =>
   api("riders/" + r.id + "/offers", r).then((d) => d.offers);
 export const accept = (r, f) =>

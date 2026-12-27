@@ -208,7 +208,7 @@ try {
   assert.equal(list.length, 300);
   for (const r of riders) coordinates.set(r.id, []);
   await move(0);
-  await pool(list, (j) => status(j, k, "READY"));
+  await pool(list, (j) => status(j, k, "READY", "offer"));
   const deadline = Date.now() + 26000;
   while (list.some((j) => !j.rider)) {
     assert(

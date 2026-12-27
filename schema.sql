@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS orders(id text primary key,customer_id text,restauran
 CREATE INDEX IF NOT EXISTS rider_load ON orders(rider_id,status);
 CREATE TABLE IF NOT EXISTS events(id text primary key,order_id text unique);
 CREATE TABLE IF NOT EXISTS jobs(order_id text primary key,due bigint);
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS automatic int NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS due ON jobs(due);
 CREATE TABLE IF NOT EXISTS offers(offer_id text primary key,order_id text,rider_id text,expires bigint,state text);
 CREATE UNIQUE INDEX IF NOT EXISTS exclusive_offer ON offers(order_id) WHERE state IN ('open','accepted');
@@ -24,7 +25,7 @@ BEGIN
  PERFORM 1 FROM orders WHERE id=oid FOR UPDATE;
  PERFORM pg_advisory_xact_lock(752901);
  t := floor(extract(epoch from clock_timestamp())*1000);
- SELECT j.due,k.lat,k.lng INTO job FROM jobs j JOIN orders o ON o.id=j.order_id
+ SELECT j.due,j.automatic,k.lat,k.lng INTO job FROM jobs j JOIN orders o ON o.id=j.order_id
  JOIN actors k ON k.id=o.restaurant_id WHERE j.order_id=oid FOR UPDATE OF j;
  IF NOT FOUND THEN RETURN 0; END IF;
  IF job.due>t THEN RETURN ceil((job.due-t)/1000.0); END IF;
@@ -39,6 +40,11 @@ BEGIN
  AND a.capacity>(SELECT count(*) FROM orders WHERE rider_id=a.id AND status IN ('READY','PICKED_UP'))
  +(SELECT count(*) FROM offers WHERE rider_id=a.id AND state='open' AND expires>t)
  ORDER BY (SELECT max(expires) FROM offers WHERE order_id=oid AND rider_id=a.id) ASC NULLS FIRST,d.dist LIMIT 1;
+ IF rider IS NOT NULL AND job.automatic=1 THEN
+ UPDATE orders SET rider_id=rider,changed=t WHERE id=oid AND status='READY' AND rider_id IS NULL;
+ DELETE FROM jobs WHERE order_id=oid;
+ RETURN 0;
+ END IF;
  IF rider IS NOT NULL THEN
  INSERT INTO offers VALUES(gen_random_uuid()::text,oid,rider,t+30000,'open');
  delay:=30;

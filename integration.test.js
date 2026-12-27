@@ -54,7 +54,7 @@ test("parallel creation, payment gate, exclusive acceptance, SSE and capacity re
     await api(...p);
     await assert.rejects(api(...p), { status: 409 });
     await status(a, k, "ACCEPTED");
-    await status(a, k, "READY");
+    await status(a, k, "READY", "offer");
   }
   await sleep(350);
   const fs = await offers(r);

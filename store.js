@@ -19,6 +19,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS exclusive ON offers(order_id) WHERE state IN (
 CREATE INDEX IF NOT EXISTS pending ON offers(rider_id,state,expires);
 CREATE INDEX IF NOT EXISTS history ON offers(order_id,rider_id,expires);
 `);
+// Pending jobs from earlier versions retain rider confirmation.
+if (
+  !db
+    .prepare("PRAGMA table_info(jobs)")
+    .all()
+    .some((c) => c.name === "automatic")
+)
+  db.exec("ALTER TABLE jobs ADD COLUMN automatic INTEGER NOT NULL DEFAULT 0");
 const cache = new Map();
 function stmt(sql) {
   if (!cache.has(sql)) cache.set(sql, db.prepare(sql));

@@ -21,7 +21,7 @@ test("nearest online rider in range, timeout rotation and offline cutoff", () =>
     run("UPDATE actors SET lat=?,lng=20 WHERE id=?", lat, id);
   }
   run("INSERT INTO orders(id,restaurant_id,status) VALUES('o','k','READY')");
-  run("INSERT INTO jobs VALUES('o',?)", now);
+  run("INSERT INTO jobs(order_id,due) VALUES('o',?)", now);
   const current = () =>
     one("SELECT rider_id FROM offers WHERE state='open'")?.rider_id;
   tick(now);
